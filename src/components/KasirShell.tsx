@@ -2,7 +2,6 @@
 
 import React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { KopsikaLogo } from "./KopsikaLogo";
 
@@ -21,7 +20,6 @@ export function KasirShell({
   role: string;
   children: React.ReactNode;
 }) {
-  const router = useRouter();
   const initials = cashierName
     .split(/\s+/)
     .map((p) => p[0])
@@ -32,8 +30,7 @@ export function KasirShell({
   async function handleLogout() {
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
+    window.location.assign("/login");
   }
 
   return (

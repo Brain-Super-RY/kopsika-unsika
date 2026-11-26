@@ -4,15 +4,12 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile, UserRole } from "@/lib/kopsika";
-import { AdminShell } from "./AdminShell";
 import { StatusBadge } from "./StatusBadge";
 
 export function MembersClient({
   initialMembers,
-  adminName,
 }: {
   initialMembers: Profile[];
-  adminName: string;
 }) {
   const router = useRouter();
   const [members, setMembers] = useState<Profile[]>(initialMembers);
@@ -110,7 +107,7 @@ export function MembersClient({
   }
 
   return (
-    <AdminShell activeNav="anggota" adminName={adminName}>
+    <>
       <header>
         <h1 className="font-headline text-headline-lg text-light-on-surface">
           Anggota &amp; Poin Koperasi
@@ -288,6 +285,6 @@ export function MembersClient({
           </form>
         </div>
       ) : null}
-    </AdminShell>
+    </>
   );
 }

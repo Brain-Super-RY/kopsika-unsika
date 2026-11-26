@@ -4,7 +4,6 @@ import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { formatRupiah } from "@/lib/kopsika";
-import { AdminShell } from "./AdminShell";
 
 export interface ShuDistRow {
   id: string;
@@ -25,13 +24,11 @@ export interface SalesSummaryOrder {
 }
 
 export function ShuReportsClient({
-  adminName,
   initialYear,
   initialPool,
   initialDistributions,
   orders,
 }: {
-  adminName: string;
   initialYear: number;
   initialPool: number;
   initialDistributions: ShuDistRow[];
@@ -129,7 +126,7 @@ export function ShuReportsClient({
   }
 
   return (
-    <AdminShell activeNav="shu" adminName={adminName}>
+    <>
       <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-lg">
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface">
@@ -333,6 +330,6 @@ export function ShuReportsClient({
           </div>
         </div>
       </section>
-    </AdminShell>
+    </>
   );
 }

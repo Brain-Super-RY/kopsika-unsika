@@ -1,6 +1,5 @@
 import React from "react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import {
   formatCompactRupiah,
@@ -8,7 +7,6 @@ import {
   ORDER_STATUS_META,
   type OrderStatus,
 } from "@/lib/kopsika";
-import { AdminShell } from "@/components/AdminShell";
 import { StatusBadge } from "@/components/StatusBadge";
 
 export const dynamic = "force-dynamic";
@@ -17,23 +15,6 @@ const DAY_LABELS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 
 export default async function AdminDashboardPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login?next=/admin");
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name, role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!profile || profile.role !== "admin") {
-    redirect("/");
-  }
 
   const [
     { data: allOrders },
@@ -109,7 +90,7 @@ export default async function AdminDashboardPage() {
   const maxDayTotal = Math.max(1, ...buckets.map((b) => b.total));
 
   return (
-    <AdminShell activeNav="dashboard" adminName={profile.full_name}>
+    <>
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface">
@@ -316,6 +297,6 @@ export default async function AdminDashboardPage() {
           </table>
         </div>
       </section>
-    </AdminShell>
+    </>
   );
 }

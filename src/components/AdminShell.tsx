@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { KopsikaLogo } from "./KopsikaLogo";
 
@@ -34,16 +34,37 @@ const ADMIN_LINKS = [
   },
 ] as const;
 
+type AdminNavKey = (typeof ADMIN_LINKS)[number]["key"];
+
+function resolveNavFromPath(pathname: string, preferLaporan: boolean): AdminNavKey {
+  if (pathname.startsWith("/admin/inventaris")) return "inventaris";
+  if (pathname.startsWith("/admin/anggota")) return "anggota";
+  if (pathname.startsWith("/admin/shu")) return preferLaporan ? "laporan" : "shu";
+  return "dashboard";
+}
+
 export function AdminShell({
-  activeNav,
   adminName = "Admin Pengurus",
   children,
 }: {
-  activeNav: "dashboard" | "inventaris" | "anggota" | "shu" | "laporan";
   adminName?: string;
   children: React.ReactNode;
 }) {
-  const router = useRouter();
+  const pathname = usePathname();
+  const [preferLaporan, setPreferLaporan] = useState(false);
+  const [pendingNav, setPendingNav] = useState<{
+    key: AdminNavKey;
+    fromPath: string;
+  } | null>(null);
+
+  const isNavigating =
+    pendingNav !== null && pendingNav.fromPath === pathname &&
+    resolveNavFromPath(pathname, preferLaporan) !== pendingNav.key;
+
+  const activeNav: AdminNavKey = isNavigating
+    ? pendingNav.key
+    : resolveNavFromPath(pathname, preferLaporan);
+
   const initials = adminName
     .split(/\s+/)
     .map((p) => p[0])
@@ -54,8 +75,7 @@ export function AdminShell({
   async function handleLogout() {
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
+    window.location.assign("/login");
   }
 
   return (
@@ -86,27 +106,44 @@ export function AdminShell({
           <nav aria-label="Menu Admin" className="flex flex-wrap md:flex-col gap-gutter-xs">
             {ADMIN_LINKS.map((item) => {
               const isActive = activeNav === item.key;
+              const isPendingItem = isNavigating && pendingNav?.key === item.key;
               return (
                 <Link
                   key={item.key}
                   href={item.href}
-                  className={`flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-lg transition-colors duration-120 ${
+                  onClick={() => {
+                    setPreferLaporan(item.key === "laporan");
+                    if (
+                      item.key !== resolveNavFromPath(pathname, item.key === "laporan")
+                    ) {
+                      setPendingNav({ key: item.key, fromPath: pathname });
+                    }
+                  }}
+                  className={`flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm rounded-lg transition-colors duration-120 ${
                     isActive
                       ? "bg-light-primary-container/40 text-light-on-primary-container"
                       : "text-light-on-surface-variant hover:bg-light-surface-container-low"
                   }`}
                 >
-                  <span
-                    className="material-symbols-outlined text-[20px]"
-                    style={
-                      isActive
-                        ? { fontVariationSettings: "'FILL' 1" }
-                        : undefined
-                    }
-                  >
-                    {item.icon}
+                  <span className="flex items-center gap-gutter-md">
+                    <span
+                      className="material-symbols-outlined text-[20px]"
+                      style={
+                        isActive
+                          ? { fontVariationSettings: "'FILL' 1" }
+                          : undefined
+                      }
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="font-label text-label-lg">{item.label}</span>
                   </span>
-                  <span className="font-label text-label-lg">{item.label}</span>
+                  {isPendingItem ? (
+                    <span
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 rounded-full border-2 border-light-primary border-t-transparent animate-spin shrink-0"
+                    />
+                  ) : null}
                 </Link>
               );
             })}

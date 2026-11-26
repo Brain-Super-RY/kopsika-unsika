@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
   formatCompactRupiah,
@@ -47,7 +46,6 @@ export function MemberPortalClient({
   points: PointLedgerRow[];
   shuHistory: ShuHistoryRow[];
 }) {
-  const router = useRouter();
   const [tab, setTab] = useState<"riwayat" | "poin" | "shu">("riwayat");
 
   const initials = profile.full_name
@@ -67,8 +65,7 @@ export function MemberPortalClient({
   async function handleLogout() {
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
+    window.location.assign("/login");
   }
 
   return (

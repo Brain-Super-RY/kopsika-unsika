@@ -9,15 +9,12 @@ import {
   type Product,
   type ProductCategory,
 } from "@/lib/kopsika";
-import { AdminShell } from "./AdminShell";
 import { StatusBadge } from "./StatusBadge";
 
 export function InventoryClient({
   initialProducts,
-  adminName,
 }: {
   initialProducts: Product[];
-  adminName: string;
 }) {
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>(initialProducts);
@@ -240,7 +237,7 @@ export function InventoryClient({
   }
 
   return (
-    <AdminShell activeNav="inventaris" adminName={adminName}>
+    <>
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
         <div>
           <h1 className="font-headline text-headline-lg text-light-on-surface">
@@ -638,6 +635,6 @@ export function InventoryClient({
           </form>
         </div>
       ) : null}
-    </AdminShell>
+    </>
   );
 }

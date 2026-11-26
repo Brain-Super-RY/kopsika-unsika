@@ -1,5 +1,4 @@
 import React from "react";
-import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import {
   ShuReportsClient,
@@ -11,24 +10,6 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminShuPage() {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    redirect("/login?next=/admin/shu");
-  }
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("full_name, role")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!profile || profile.role !== "admin") {
-    redirect("/");
-  }
-
   const fiscalYear = 2026;
 
   const [{ data: period }, { data: distRows }, { data: orders }] =
@@ -70,7 +51,6 @@ export default async function AdminShuPage() {
 
   return (
     <ShuReportsClient
-      adminName={profile.full_name}
       initialYear={fiscalYear}
       initialPool={period?.total_pool ?? 42500000}
       initialDistributions={mappedDist}
