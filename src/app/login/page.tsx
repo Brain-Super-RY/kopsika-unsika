@@ -336,10 +336,10 @@ function LoginContent() {
               onSubmit={handleRegister}
               className="flex flex-col gap-gutter-md"
             >
-              <div className="rounded-lg bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-sm">
-                Gunakan alamat email aktif milik Anda sendiri (jangan email
-                fiktif agar tidak memicu bounce). Untuk uji cepat tanpa mengirim
-                email, gunakan tombol <strong>Akun Demo</strong> di tab Masuk.
+              <div className="rounded-lg bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant px-gutter-md py-gutter-sm font-body text-body-sm">
+                Akun baru langsung aktif tanpa verifikasi email. Untuk uji cepat
+                peran lain, gunakan tombol <strong>Akun Demo</strong> di tab
+                Masuk.
               </div>
 
               <div className="flex flex-col gap-gutter-xs">
