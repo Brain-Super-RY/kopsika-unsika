@@ -1,4 +1,4 @@
-export type UserRole = "anggota" | "kasir" | "admin";
+export type UserRole = "pelanggan" | "anggota" | "kasir" | "admin";
 export type ProductCategory = "ATK" | "Merchandise" | "Kebutuhan Kuliah";
 export type OrderStatus =
   | "menunggu_pembayaran"

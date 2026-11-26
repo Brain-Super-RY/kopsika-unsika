@@ -87,6 +87,8 @@ export function MemberPortalClient({
               ? "Admin"
               : profile.role === "kasir"
               ? "Kasir"
+              : profile.role === "pelanggan"
+              ? "Pelanggan Kampus"
               : "Anggota Aktif"}
           </span>
         </span>
@@ -125,6 +127,21 @@ export function MemberPortalClient({
             </span>
           </div>
         </section>
+
+        {/* Pelanggan Info Card (non-anggota) */}
+        {profile.role === "pelanggan" ? (
+          <section className="rounded-md bg-warning-container border border-light-outline-variant p-gutter-md flex items-start gap-gutter-sm">
+            <span className="material-symbols-outlined text-[20px] text-warning shrink-0 mt-0.5">
+              info
+            </span>
+            <p className="font-body text-body-sm text-on-warning-container">
+              Akun Anda berstatus <strong>Pelanggan Kampus</strong>. Poin
+              keanggotaan dan pembagian SHU tahunan khusus untuk{" "}
+              <strong>Anggota Koperasi</strong> aktif—hubungi pengurus Kopsika
+              UNSIKA untuk aktivasi keanggotaan.
+            </p>
+          </section>
+        ) : null}
 
         {/* Role Quick Link for Kasir/Admin */}
         {profile.role === "kasir" || profile.role === "admin" ? (

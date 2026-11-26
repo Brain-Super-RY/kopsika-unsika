@@ -214,7 +214,7 @@ export function InventoryClient({
           ? formEstimate.trim() || "Estimasi 7 hari kerja"
           : null,
         description: formDesc.trim(),
-        image_url: editingId ? undefined : "/images/hero-banner.svg",
+        image_url: editingId ? undefined : "/images/hero-banner.jpg",
         updated_at: new Date().toISOString(),
       };
 

@@ -185,6 +185,7 @@ export function MembersClient({
                       }
                       className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-1 font-label text-label-sm"
                     >
+                      <option value="pelanggan">Pelanggan</option>
                       <option value="anggota">Anggota</option>
                       <option value="kasir">Kasir</option>
                       <option value="admin">Admin</option>

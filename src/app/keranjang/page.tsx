@@ -150,7 +150,7 @@ export default function KeranjangPage() {
                   className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex gap-gutter-md"
                 >
                   <img
-                    src={item.imageUrl || "/images/hero-banner.svg"}
+                    src={item.imageUrl || "/images/hero-banner.jpg"}
                     alt={item.name}
                     className="w-20 h-20 rounded-lg object-cover bg-light-surface-container-low border border-light-outline-variant shrink-0"
                   />

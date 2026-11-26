@@ -8,6 +8,11 @@ import { KopsikaLogo } from "@/components/KopsikaLogo";
 
 const DEMO_ACCOUNTS = [
   {
+    label: "Pelanggan (Rina)",
+    email: "rina.pelanggan@unsika.ac.id",
+    roleHint: "Pelanggan",
+  },
+  {
     label: "Anggota (Siti)",
     email: "siti.anggota@unsika.ac.id",
     roleHint: "Anggota",
@@ -457,7 +462,7 @@ function LoginContent() {
             <p className="font-label text-label-sm text-light-on-surface-variant mb-gutter-sm">
               Isi Cepat Akun Demo (Tanpa Kirim Email • Sandi: Kopsika2026!)
             </p>
-            <div className="grid grid-cols-3 gap-gutter-xs">
+            <div className="grid grid-cols-2 gap-gutter-xs">
               {DEMO_ACCOUNTS.map((acc) => (
                 <button
                   key={acc.email}

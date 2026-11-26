@@ -116,7 +116,7 @@ export function CatalogView({
               </p>
             </div>
             <img
-              src="/images/hero-banner.svg"
+              src="/images/hero-banner.jpg"
               alt="Koleksi Merchandise Resmi UNSIKA Pre-Order"
               className="w-24 h-24 rounded-lg object-cover border border-light-outline-variant shrink-0 bg-light-surface-container-lowest"
             />
@@ -203,7 +203,7 @@ export function CatalogView({
                         className="block relative aspect-[4/3] bg-light-surface-container-low"
                       >
                         <img
-                          src={p.image_url || "/images/hero-banner.svg"}
+                          src={p.image_url || "/images/hero-banner.jpg"}
                           alt={p.name}
                           className="w-full h-full object-cover"
                         />

@@ -77,7 +77,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
       <main className="flex-1 pb-24">
         <div className="bg-light-surface-container-low border-b border-light-outline-variant">
           <img
-            src={product.image_url || "/images/hero-banner.svg"}
+            src={product.image_url || "/images/hero-banner.jpg"}
             alt={product.name}
             className="w-full h-72 object-cover"
           />
