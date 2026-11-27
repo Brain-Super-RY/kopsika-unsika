@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Fira_Code, Plus_Jakarta_Sans, Radio_Canada_Big } from "next/font/google";
-import { CartProvider } from "@/lib/cart";
+import { CartProvider } from "@/features/cart/CartContext";
 import "./globals.css";
 
 const radioCanadaBig = Radio_Canada_Big({
