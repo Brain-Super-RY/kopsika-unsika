@@ -18,9 +18,19 @@ import {
 import { calculatePoints, formatRupiah } from "@/lib/utils";
 import { KasirShell } from "@/components/layout/KasirShell";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import {
+  POS_PAPER_WIDTH_KEY,
+  addQueuedPosOrder,
+  calculateCashChange,
+  markQueuedPosOrderFailed,
+  readPosQueue,
+  removeQueuedPosOrder,
+  writePosQueue,
+} from "./offlineQueue";
 import { PosCartTable } from "./PosCartTable";
 import { PosCheckoutPanel } from "./PosCheckoutPanel";
 import { PosLowStockPanel } from "./PosLowStockPanel";
+import { PosOfflineQueuePanel } from "./PosOfflineQueuePanel";
 import { PosProductPicker } from "./PosProductPicker";
 import { PosReceipt } from "./PosReceipt";
 import { PreorderQueue } from "./PreorderQueue";
@@ -28,7 +38,9 @@ import type {
   FoundMember,
   PosLineItem,
   PreorderQueueItem,
+  QueuedPosOrder,
   ReceiptData,
+  ReceiptPaperWidth,
 } from "./types";
 
 const POS_DRAFT_KEY = "kopsika_pos_draft_v1";
@@ -68,19 +80,28 @@ export function PosClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<PosLineItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<"Tunai" | "QRIS">("Tunai");
+  const [cashReceived, setCashReceived] = useState("");
+  const [paperWidth, setPaperWidth] = useState<ReceiptPaperWidth>("58mm");
 
   const [memberInput, setMemberInput] = useState("");
   const [foundMember, setFoundMember] = useState<FoundMember | null>(null);
   const [memberError, setMemberError] = useState<string | null>(null);
 
   const [busy, setBusy] = useState(false);
+  const [syncingQueue, setSyncingQueue] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<ReceiptData | null>(null);
+  const [offlineQueue, setOfflineQueue] = useState<QueuedPosOrder[]>([]);
   const [draftRestored, setDraftRestored] = useState(false);
   const [realtimeReady, setRealtimeReady] = useState(false);
+
   const busyRef = useRef(false);
   const posIdemRef = useRef<{ sig: string; key: string } | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const memberInputRef = useRef<HTMLInputElement | null>(null);
+  const completePosActionRef = useRef<() => void>(() => {});
+  const wasOnlineRef = useRef(isOnline);
 
   const posSignature = useMemo(
     () =>
@@ -92,7 +113,7 @@ export function PosClient({
     [cart, paymentMethod, foundMember]
   );
 
-  // Restore local POS draft on mount without cascading sync renders
+  // Restore local POS draft, offline queue, and receipt paper width on mount
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
@@ -123,6 +144,14 @@ export function PosClient({
           ) {
             setPaymentMethod(parsed.paymentMethod);
           }
+        }
+
+        const savedQueue = readPosQueue();
+        if (savedQueue.length > 0) setOfflineQueue(savedQueue);
+
+        const savedPaper = window.localStorage.getItem(POS_PAPER_WIDTH_KEY);
+        if (savedPaper === "58mm" || savedPaper === "80mm") {
+          setPaperWidth(savedPaper);
         }
       } catch {
         // Ignore storage read error
@@ -156,6 +185,22 @@ export function PosClient({
       // Ignore storage write error
     }
   }, [cart, memberInput, paymentMethod, draftRestored]);
+
+  // Persist offline queue whenever it changes
+  useEffect(() => {
+    if (!draftRestored) return;
+    writePosQueue(offlineQueue);
+  }, [offlineQueue, draftRestored]);
+
+  // Persist paper width preference
+  useEffect(() => {
+    if (!draftRestored) return;
+    try {
+      window.localStorage.setItem(POS_PAPER_WIDTH_KEY, paperWidth);
+    } catch {
+      // Ignore
+    }
+  }, [paperWidth, draftRestored]);
 
   const searchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -300,6 +345,21 @@ export function PosClient({
     }
   }, []);
 
+  const refreshData = useCallback(async () => {
+    const supabase = createClient();
+    await supabase.rpc("expire_unpaid_orders");
+    const [{ data: prods }] = await Promise.all([
+      supabase
+        .from("products")
+        .select("*")
+        .eq("is_active", true)
+        .order("name", { ascending: true }),
+      refreshPreorders(),
+    ]);
+
+    if (prods) setProducts(prods as Product[]);
+  }, [refreshPreorders]);
+
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
@@ -359,42 +419,210 @@ export function PosClient({
     };
   }, [refreshPreorders]);
 
-  async function refreshData() {
-    const supabase = createClient();
-    await supabase.rpc("expire_unpaid_orders");
-    const [{ data: prods }] = await Promise.all([
-      supabase
-        .from("products")
-        .select("*")
-        .eq("is_active", true)
-        .order("name", { ascending: true }),
-      refreshPreorders(),
-    ]);
+  const syncOfflineQueue = useCallback(
+    async (targetKey?: string) => {
+      if (!navigator.onLine || busyRef.current) return;
+      const targets = offlineQueue.filter((q) =>
+        targetKey ? q.idempotency_key === targetKey : true
+      );
+      if (targets.length === 0) return;
 
-    if (prods) setProducts(prods as Product[]);
+      busyRef.current = true;
+      setSyncingQueue(true);
+      setErrMsg(null);
+      let syncedCount = 0;
+
+      try {
+        for (const entry of targets) {
+          try {
+            const res = await fetch("/api/pos/orders", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                items: entry.items.map((it) => ({
+                  product_id: it.product_id,
+                  quantity: it.quantity,
+                })),
+                payment_method: entry.payment_method,
+                member_lookup: entry.member_lookup,
+                idempotency_key: entry.idempotency_key,
+              }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data?.order_code) {
+              const errText =
+                data?.error || `Gagal sinkron (${res.status}). Periksa stok.`;
+              setOfflineQueue((prev) =>
+                markQueuedPosOrderFailed(prev, entry.idempotency_key, errText)
+              );
+              continue;
+            }
+
+            syncedCount += 1;
+            setOfflineQueue((prev) =>
+              removeQueuedPosOrder(prev, entry.idempotency_key)
+            );
+            const cashInfo = calculateCashChange(
+              data.total_amount,
+              entry.cash_received
+            );
+            setLastReceipt({
+              order_code: data.order_code,
+              created_at: new Date().toISOString(),
+              payment_method: entry.payment_method,
+              total_amount: data.total_amount,
+              points_earned: data.points_earned ?? 0,
+              member_name: data.member_name ?? entry.member_name,
+              member_code: data.member_code ?? entry.member_lookup,
+              cashier_name: cashierName,
+              cash_received: entry.cash_received,
+              cash_change:
+                entry.payment_method === "Tunai" && entry.cash_received
+                  ? cashInfo.change
+                  : null,
+              is_offline_receipt: false,
+              items: entry.items.map((it) => ({
+                name: it.name,
+                quantity: it.quantity,
+                unit_price: it.unit_price,
+                subtotal: it.unit_price * it.quantity,
+              })),
+            });
+          } catch {
+            setErrMsg(
+              "Koneksi masih tidak stabil saat menyinkronkan antrean offline."
+            );
+            break;
+          }
+        }
+
+        if (syncedCount > 0) {
+          setStatusMsg(
+            `${syncedCount} transaksi antrean offline berhasil disinkronkan ke server.`
+          );
+          await refreshData();
+          router.refresh();
+        }
+      } finally {
+        busyRef.current = false;
+        setSyncingQueue(false);
+      }
+    },
+    [offlineQueue, cashierName, refreshData, router]
+  );
+
+  // Auto-sync pending queued transactions when connection returns
+  useEffect(() => {
+    const flippedOnline = !wasOnlineRef.current && isOnline;
+    wasOnlineRef.current = isOnline;
+    if (
+      flippedOnline &&
+      draftRestored &&
+      offlineQueue.some((q) => q.status === "pending")
+    ) {
+      void syncOfflineQueue();
+    }
+  }, [isOnline, draftRestored, offlineQueue, syncOfflineQueue]);
+
+  function enqueueCurrentCartOffline(idemKey: string) {
+    const parsedCash =
+      paymentMethod === "Tunai" && cashReceived.trim()
+        ? Number(cashReceived)
+        : null;
+    const cashInfo = calculateCashChange(totalAmount, parsedCash);
+    const offlineCode = `OFFLINE-${Date.now().toString().slice(-6)}`;
+    const queued: QueuedPosOrder = {
+      id: offlineCode,
+      idempotency_key: idemKey,
+      created_at: new Date().toISOString(),
+      payment_method: paymentMethod,
+      member_lookup: foundMember?.member_code ?? null,
+      member_name: foundMember?.full_name ?? null,
+      total_amount: totalAmount,
+      cash_received: parsedCash,
+      items: cart.map((c) => ({
+        product_id: c.product.id,
+        name: c.product.name,
+        quantity: c.quantity,
+        unit_price: c.product.price,
+      })),
+      attempts: 0,
+      status: "pending",
+      last_error: null,
+    };
+
+    setOfflineQueue((prev) => addQueuedPosOrder(prev, queued));
+    setLastReceipt({
+      order_code: offlineCode,
+      created_at: queued.created_at,
+      payment_method: paymentMethod,
+      total_amount: totalAmount,
+      points_earned: estPoints,
+      member_name: foundMember?.full_name ?? null,
+      member_code: foundMember?.member_code ?? null,
+      cashier_name: cashierName,
+      cash_received: parsedCash,
+      cash_change:
+        paymentMethod === "Tunai" && parsedCash ? cashInfo.change : null,
+      is_offline_receipt: true,
+      items: cart.map((c) => ({
+        name: c.product.name,
+        quantity: c.quantity,
+        unit_price: c.product.price,
+        subtotal: c.product.price * c.quantity,
+      })),
+    });
+    setStatusMsg(
+      `Transaksi #${offlineCode} disimpan ke antrean offline (${formatRupiah(
+        totalAmount
+      )}) dan siap dicetak.`
+    );
+    posIdemRef.current = null;
+    setCart([]);
+    setFoundMember(null);
+    setMemberInput("");
+    setCashReceived("");
+    try {
+      window.localStorage.removeItem(POS_DRAFT_KEY);
+    } catch {
+      // Ignore
+    }
   }
 
   async function handleCompletePos() {
     if (cart.length === 0 || busyRef.current) return;
     setErrMsg(null);
     setStatusMsg(null);
-    if (!navigator.onLine) {
+
+    const parsedCash =
+      paymentMethod === "Tunai" && cashReceived.trim()
+        ? Number(cashReceived)
+        : null;
+    const cashCheck = calculateCashChange(totalAmount, parsedCash);
+    if (paymentMethod === "Tunai" && !cashCheck.sufficient) {
       setErrMsg(
-        "Koneksi terputus. Draf barang tetap tersimpan lokal—silakan coba lagi saat jaringan kembali."
+        `Uang tunai kurang ${formatRupiah(cashCheck.change)} dari total tagihan.`
       );
       return;
     }
+
+    if (!posIdemRef.current || posIdemRef.current.sig !== posSignature) {
+      const gen =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      posIdemRef.current = { sig: posSignature, key: gen };
+    }
+
+    const activeIdemKey = posIdemRef.current.key;
+    if (!navigator.onLine) {
+      enqueueCurrentCartOffline(activeIdemKey);
+      return;
+    }
+
     busyRef.current = true;
     setBusy(true);
     try {
-      if (!posIdemRef.current || posIdemRef.current.sig !== posSignature) {
-        const gen =
-          typeof crypto !== "undefined" && "randomUUID" in crypto
-            ? crypto.randomUUID()
-            : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-        posIdemRef.current = { sig: posSignature, key: gen };
-      }
-
       const res = await fetch("/api/pos/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -405,7 +633,7 @@ export function PosClient({
           })),
           payment_method: paymentMethod,
           member_lookup: foundMember?.member_code ?? null,
-          idempotency_key: posIdemRef.current.key,
+          idempotency_key: activeIdemKey,
         }),
       });
       const data = await res.json();
@@ -429,6 +657,11 @@ export function PosClient({
         points_earned: data.points_earned ?? 0,
         member_name: data.member_name ?? null,
         member_code: data.member_code ?? null,
+        cashier_name: cashierName,
+        cash_received: parsedCash,
+        cash_change:
+          paymentMethod === "Tunai" && parsedCash ? cashCheck.change : null,
+        is_offline_receipt: false,
         items: cart.map((c) => ({
           name: c.product.name,
           quantity: c.quantity,
@@ -444,6 +677,7 @@ export function PosClient({
       setCart([]);
       setFoundMember(null);
       setMemberInput("");
+      setCashReceived("");
       try {
         window.localStorage.removeItem(POS_DRAFT_KEY);
       } catch {
@@ -452,14 +686,45 @@ export function PosClient({
       await refreshData();
       router.refresh();
     } catch {
-      setErrMsg(
-        "Gangguan jaringan saat mengirim transaksi. Draf barang Anda aman tersimpan lokal."
-      );
+      enqueueCurrentCartOffline(activeIdemKey);
     } finally {
       busyRef.current = false;
       setBusy(false);
     }
   }
+
+  useEffect(() => {
+    completePosActionRef.current = () => {
+      void handleCompletePos();
+    };
+  });
+
+  // Cashier keyboard shortcuts: F2 Scan, F4 Member, F8 Checkout, F9 Print
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "F2") {
+        e.preventDefault();
+        setTab("pos");
+        setTimeout(() => searchInputRef.current?.focus(), 0);
+      } else if (e.key === "F4") {
+        e.preventDefault();
+        setTab("pos");
+        setTimeout(() => memberInputRef.current?.focus(), 0);
+      } else if (e.key === "F8") {
+        if (tab === "pos") {
+          e.preventDefault();
+          completePosActionRef.current();
+        }
+      } else if (e.key === "F9") {
+        if (lastReceipt) {
+          e.preventDefault();
+          window.print();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [tab, lastReceipt]);
 
   async function handleAdvanceOrder(orderId: string, nextStatus: OrderStatus) {
     if (busyRef.current) return;
@@ -499,18 +764,40 @@ export function PosClient({
       cashierName={cashierName}
       role={role}
     >
-      <div className="mb-gutter-md flex items-center justify-between gap-2 no-print">
-        <span className="font-body text-body-sm text-light-on-surface-variant">
-          Tekan{" "}
-          <kbd className="px-1.5 py-0.5 rounded bg-light-surface-container border border-light-outline-variant font-mono text-[11px]">
-            Enter
-          </kbd>{" "}
-          setelah pindai barcode/SKU untuk menambah item otomatis.
-        </span>
+      <div className="mb-gutter-md flex flex-wrap items-center justify-between gap-2 no-print">
+        <div className="flex flex-wrap items-center gap-2 font-body text-body-sm text-light-on-surface-variant">
+          <span>
+            <kbd className="px-1.5 py-0.5 rounded bg-light-surface-container border border-light-outline-variant font-mono text-[11px]">
+              F2
+            </kbd>{" "}
+            Scan
+          </span>
+          <span>•</span>
+          <span>
+            <kbd className="px-1.5 py-0.5 rounded bg-light-surface-container border border-light-outline-variant font-mono text-[11px]">
+              F4
+            </kbd>{" "}
+            Anggota
+          </span>
+          <span>•</span>
+          <span>
+            <kbd className="px-1.5 py-0.5 rounded bg-light-surface-container border border-light-outline-variant font-mono text-[11px]">
+              F8
+            </kbd>{" "}
+            Bayar
+          </span>
+          <span>•</span>
+          <span>
+            <kbd className="px-1.5 py-0.5 rounded bg-light-surface-container border border-light-outline-variant font-mono text-[11px]">
+              F9
+            </kbd>{" "}
+            Cetak
+          </span>
+        </div>
         <StatusBadge
           label={
             !isOnline
-              ? "Offline — Draf Tersimpan Lokal"
+              ? "Offline — Antrean Lokal Aktif"
               : realtimeReady
               ? "Online • Real-Time"
               : "Koneksi Online"
@@ -536,40 +823,61 @@ export function PosClient({
       ) : null}
 
       {tab === "pos" ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl no-print">
-          <div className="lg:col-span-8 flex flex-col gap-gutter-lg">
-            <PosProductPicker
-              searchQuery={searchQuery}
-              matches={searchMatches}
-              onSearchChange={setSearchQuery}
-              onBarcodeEnter={handleBarcodeEnter}
-              onAddProduct={addProductToPos}
-            />
-            <PosCartTable cart={cart} onUpdateQty={updateLineQty} />
-            <PosLowStockPanel products={lowStockProducts} />
-          </div>
+        <div className="flex flex-col gap-gutter-lg no-print">
+          <PosOfflineQueuePanel
+            queue={offlineQueue}
+            isOnline={isOnline}
+            syncing={syncingQueue}
+            onSyncAll={() => void syncOfflineQueue()}
+            onRetryOne={(key) => void syncOfflineQueue(key)}
+            onDiscardOne={(key) =>
+              setOfflineQueue((prev) => removeQueuedPosOrder(prev, key))
+            }
+          />
 
-          <div className="lg:col-span-4 flex flex-col gap-gutter-lg">
-            <PosCheckoutPanel
-              memberInput={memberInput}
-              foundMember={foundMember}
-              memberError={memberError}
-              estPoints={estPoints}
-              totalQty={totalQty}
-              totalAmount={totalAmount}
-              paymentMethod={paymentMethod}
-              cartEmpty={cart.length === 0}
-              busy={busy}
-              lastReceipt={lastReceipt}
-              onMemberInputChange={setMemberInput}
-              onLookupMember={handleLookupMember}
-              onResetMember={() => {
-                setFoundMember(null);
-                setMemberInput("");
-              }}
-              onPaymentMethodChange={setPaymentMethod}
-              onCompletePos={handleCompletePos}
-            />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl">
+            <div className="lg:col-span-8 flex flex-col gap-gutter-lg">
+              <PosProductPicker
+                searchQuery={searchQuery}
+                matches={searchMatches}
+                searchInputRef={searchInputRef}
+                onSearchChange={setSearchQuery}
+                onBarcodeEnter={handleBarcodeEnter}
+                onAddProduct={addProductToPos}
+              />
+              <PosCartTable cart={cart} onUpdateQty={updateLineQty} />
+              <PosLowStockPanel products={lowStockProducts} />
+            </div>
+
+            <div className="lg:col-span-4 flex flex-col gap-gutter-lg">
+              <PosCheckoutPanel
+                memberInput={memberInput}
+                memberInputRef={memberInputRef}
+                foundMember={foundMember}
+                memberError={memberError}
+                estPoints={estPoints}
+                totalQty={totalQty}
+                totalAmount={totalAmount}
+                paymentMethod={paymentMethod}
+                cashReceived={cashReceived}
+                paperWidth={paperWidth}
+                isOnline={isOnline}
+                cartEmpty={cart.length === 0}
+                busy={busy}
+                lastReceipt={lastReceipt}
+                onMemberInputChange={setMemberInput}
+                onLookupMember={handleLookupMember}
+                onResetMember={() => {
+                  setFoundMember(null);
+                  setMemberInput("");
+                }}
+                onPaymentMethodChange={setPaymentMethod}
+                onCashReceivedChange={setCashReceived}
+                onPaperWidthChange={setPaperWidth}
+                onCompletePos={() => void handleCompletePos()}
+                onPrintReceipt={() => window.print()}
+              />
+            </div>
           </div>
         </div>
       ) : (
@@ -581,7 +889,11 @@ export function PosClient({
         />
       )}
 
-      <PosReceipt receipt={lastReceipt} />
+      <PosReceipt
+        receipt={lastReceipt}
+        paperWidth={paperWidth}
+        cashierName={cashierName}
+      />
     </KasirShell>
   );
 }

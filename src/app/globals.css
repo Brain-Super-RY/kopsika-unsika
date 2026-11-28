@@ -177,6 +177,9 @@
 }
 
 @media print {
+  @page {
+    margin: 0;
+  }
   .no-print {
     display: none !important;
   }
@@ -185,5 +188,24 @@
   }
   body {
     background: #FFFFFF !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .receipt-58mm {
+    width: 58mm !important;
+    max-width: 58mm !important;
+    margin: 0 !important;
+    padding: 3mm !important;
+    font-size: 10px !important;
+    line-height: 1.35 !important;
+  }
+  .receipt-80mm {
+    width: 80mm !important;
+    max-width: 80mm !important;
+    margin: 0 !important;
+    padding: 4mm !important;
+    font-size: 11px !important;
+    line-height: 1.4 !important;
   }
 }

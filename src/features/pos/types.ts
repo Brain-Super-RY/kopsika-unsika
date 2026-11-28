@@ -11,6 +11,8 @@ export interface FoundMember {
   member_code: string;
 }
 
+export type ReceiptPaperWidth = "58mm" | "80mm";
+
 export interface PreorderQueueItem {
   id: string;
   order_code: string;
@@ -38,10 +40,34 @@ export interface ReceiptData {
   points_earned: number;
   member_name: string | null;
   member_code: string | null;
+  cashier_name?: string | null;
+  cash_received?: number | null;
+  cash_change?: number | null;
+  is_offline_receipt?: boolean;
   items: Array<{
     name: string;
     quantity: number;
     unit_price: number;
     subtotal: number;
   }>;
+}
+
+export interface QueuedPosOrder {
+  id: string;
+  idempotency_key: string;
+  created_at: string;
+  payment_method: "Tunai" | "QRIS";
+  member_lookup: string | null;
+  member_name: string | null;
+  total_amount: number;
+  cash_received: number | null;
+  items: Array<{
+    product_id: string;
+    name: string;
+    quantity: number;
+    unit_price: number;
+  }>;
+  attempts: number;
+  status: "pending" | "failed";
+  last_error: string | null;
 }

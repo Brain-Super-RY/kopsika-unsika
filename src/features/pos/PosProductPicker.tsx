@@ -7,12 +7,14 @@ import { formatRupiah } from "@/lib/utils";
 export function PosProductPicker({
   searchQuery,
   matches,
+  searchInputRef,
   onSearchChange,
   onBarcodeEnter,
   onAddProduct,
 }: {
   searchQuery: string;
   matches: Product[];
+  searchInputRef?: React.RefObject<HTMLInputElement | null>;
   onSearchChange: (q: string) => void;
   onBarcodeEnter: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   onAddProduct: (p: Product) => void;
@@ -25,11 +27,12 @@ export function PosProductPicker({
             qr_code_scanner
           </span>
           <input
+            ref={searchInputRef}
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             onKeyDown={onBarcodeEnter}
-            placeholder="Pindai barcode / ketik SKU lalu Enter (mis. SKU-ATK-001)..."
+            placeholder="Pindai barcode / ketik SKU lalu Enter (F2)..."
             className="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface"
           />
         </div>

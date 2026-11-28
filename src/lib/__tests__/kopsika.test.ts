@@ -15,6 +15,12 @@ import {
   parseXenditWebhookPayload,
   verifyXenditWebhookToken,
 } from "../../features/payments/xendit.ts";
+import {
+  addQueuedPosOrder,
+  calculateCashChange,
+  markQueuedPosOrderFailed,
+  removeQueuedPosOrder,
+} from "../../features/pos/offlineQueue.ts";
 
 describe("kopsika business logic", () => {
   it("formats Rupiah without spaces and with dot thousands separators", () => {
@@ -185,5 +191,54 @@ describe("kopsika business logic", () => {
       data: { reference_id: "bad-ref", status: "COMPLETED" },
     });
     assert.equal(qrBadRef.ok, false);
+  });
+
+  it("manages POS offline queue idempotently and computes cash change accurately", () => {
+    const sampleOrder = {
+      id: "OFFLINE-1001",
+      idempotency_key: "idem-pos-1",
+      created_at: "2026-11-28T11:00:00Z",
+      payment_method: "Tunai" as const,
+      member_lookup: "ANG-UNSIKA-0412",
+      member_name: "Siti Rahmawati",
+      total_amount: 25000,
+      cash_received: 50000,
+      items: [
+        {
+          product_id: "5f4866ee-703b-4b24-aa56-d495a317ace2",
+          name: "Buku Tulis A5 & Pena Gel",
+          quantity: 1,
+          unit_price: 25000,
+        },
+      ],
+      attempts: 0,
+      status: "pending" as const,
+      last_error: null,
+    };
+
+    const q1 = addQueuedPosOrder([], sampleOrder);
+    const qDup = addQueuedPosOrder(q1, sampleOrder);
+    assert.equal(qDup.length, 1);
+
+    const qFailed = markQueuedPosOrderFailed(qDup, "idem-pos-1", "Stok habis");
+    assert.equal(qFailed[0].status, "failed");
+    assert.equal(qFailed[0].attempts, 1);
+    assert.equal(qFailed[0].last_error, "Stok habis");
+
+    const qRemoved = removeQueuedPosOrder(qFailed, "idem-pos-1");
+    assert.equal(qRemoved.length, 0);
+
+    assert.deepEqual(calculateCashChange(25000, null), {
+      sufficient: true,
+      change: 0,
+    });
+    assert.deepEqual(calculateCashChange(25000, 50000), {
+      sufficient: true,
+      change: 25000,
+    });
+    assert.deepEqual(calculateCashChange(25000, 20000), {
+      sufficient: false,
+      change: 5000,
+    });
   });
 });
