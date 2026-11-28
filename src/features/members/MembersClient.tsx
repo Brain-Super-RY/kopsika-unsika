@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import type { MembershipRequest, Profile, UserRole } from "@/lib/constants";
@@ -18,6 +18,11 @@ export function MembersClient({
   const router = useRouter();
   const [members, setMembers] = useState<Profile[]>(initialMembers);
   const [requests, setRequests] = useState<MembershipRequest[]>(initialRequests);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"semua" | UserRole>("semua");
+  const [statusFilter, setStatusFilter] = useState<
+    "semua" | "aktif" | "nonaktif"
+  >("semua");
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectNote, setRejectNote] = useState("");
   const [pointsTarget, setPointsTarget] = useState<Profile | null>(null);
@@ -162,6 +167,27 @@ export function MembersClient({
   const recentReviewed = requests
     .filter((r) => r.status !== "pending")
     .slice(0, 5);
+
+  const filteredMembers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return members.filter((m) => {
+      if (roleFilter !== "semua" && m.role !== roleFilter) return false;
+      if (statusFilter === "aktif" && !m.is_active) return false;
+      if (statusFilter === "nonaktif" && m.is_active) return false;
+      if (!q) return true;
+      return (
+        m.full_name.toLowerCase().includes(q) ||
+        m.member_code.toLowerCase().includes(q) ||
+        (m.nim ?? "").toLowerCase().includes(q) ||
+        (m.phone ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [members, searchQuery, roleFilter, statusFilter]);
+
+  const hasActiveFilter =
+    Boolean(searchQuery.trim()) ||
+    roleFilter !== "semua" ||
+    statusFilter !== "semua";
 
   return (
     <>
@@ -324,6 +350,72 @@ export function MembersClient({
       </section>
 
       <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden">
+        <div className="p-gutter-md border-b border-light-outline-variant bg-light-surface-container-low flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-sm">
+          <div className="flex flex-1 flex-wrap items-center gap-gutter-sm">
+            <div className="relative flex-1 min-w-[220px]">
+              <span className="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">
+                search
+              </span>
+              <input
+                type="search"
+                aria-label="Cari anggota"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama, NIM, ID anggota, atau HP..."
+                className="w-full rounded-lg border border-light-outline-variant bg-light-surface-container-lowest pl-9 pr-gutter-sm py-1.5 font-body text-body-sm text-light-on-surface placeholder:text-light-outline"
+              />
+            </div>
+
+            <select
+              aria-label="Filter peran anggota"
+              value={roleFilter}
+              onChange={(e) =>
+                setRoleFilter(e.target.value as "semua" | UserRole)
+              }
+              className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-light-on-surface"
+            >
+              <option value="semua">Semua Peran</option>
+              <option value="anggota">Anggota</option>
+              <option value="pelanggan">Pelanggan</option>
+              <option value="kasir">Kasir</option>
+              <option value="admin">Admin</option>
+            </select>
+
+            <select
+              aria-label="Filter status aktif"
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(
+                  e.target.value as "semua" | "aktif" | "nonaktif"
+                )
+              }
+              className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-1.5 font-label text-label-sm text-light-on-surface"
+            >
+              <option value="semua">Semua Status</option>
+              <option value="aktif">Aktif</option>
+              <option value="nonaktif">Nonaktif</option>
+            </select>
+
+            {hasActiveFilter ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setRoleFilter("semua");
+                  setStatusFilter("semua");
+                }}
+                className="px-gutter-sm py-1.5 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-secondary-container font-label text-label-sm text-light-on-surface"
+              >
+                Reset
+              </button>
+            ) : null}
+          </div>
+
+          <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums shrink-0">
+            Menampilkan {filteredMembers.length} dari {members.length} akun
+          </span>
+        </div>
+
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
@@ -349,74 +441,85 @@ export function MembersClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
-              {members.map((m) => (
-                <tr key={m.id}>
-                  <td className="px-gutter-lg py-gutter-md">
-                    <span className="font-title text-title-sm text-light-on-surface block">
-                      {m.full_name}
-                    </span>
-                    <span className="font-mono text-mono-md text-light-on-surface-variant">
-                      {m.member_code}
-                    </span>
-                  </td>
-                  <td className="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface-variant">
-                    <span className="block">{m.nim || "-"}</span>
-                    {m.phone ? (
-                      <span className="font-body text-[12px] text-light-on-surface-variant block">
-                        {m.phone}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td className="px-gutter-md py-gutter-md">
-                    <select
-                      aria-label={`Peran ${m.full_name}`}
-                      disabled={busy}
-                      value={m.role}
-                      onChange={(e) =>
-                        handleRoleChange(m.id, e.target.value as UserRole)
-                      }
-                      className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-1 font-label text-label-sm"
-                    >
-                      <option value="pelanggan">Pelanggan</option>
-                      <option value="anggota">Anggota</option>
-                      <option value="kasir">Kasir</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  </td>
-                  <td className="px-gutter-md py-gutter-md text-right font-title text-title-sm text-light-primary tabular-nums">
-                    {m.points_balance.toLocaleString("id-ID")} Poin
-                  </td>
-                  <td className="px-gutter-md py-gutter-md">
-                    <StatusBadge
-                      label={m.is_active ? "Aktif" : "Nonaktif"}
-                      tone={m.is_active ? "success" : "error"}
-                    />
-                  </td>
-                  <td className="px-gutter-lg py-gutter-md text-right">
-                    <div className="inline-flex gap-gutter-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPointsTarget(m);
-                          setPointsDelta("10");
-                          setPointsReason("Bonus keaktifan anggota");
-                        }}
-                        className="px-gutter-sm py-1 rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm hover:bg-gold-brand"
-                      >
-                        Sesuaikan Poin
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => handleToggleActive(m)}
-                        className="px-gutter-sm py-1 rounded border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low"
-                      >
-                        {m.is_active ? "Nonaktifkan" : "Aktifkan"}
-                      </button>
-                    </div>
+              {filteredMembers.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-gutter-lg py-gutter-xl text-center font-body text-body-sm text-light-on-surface-variant"
+                  >
+                    Tidak ada akun yang cocok dengan filter.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredMembers.map((m) => (
+                  <tr key={m.id}>
+                    <td className="px-gutter-lg py-gutter-md">
+                      <span className="font-title text-title-sm text-light-on-surface block">
+                        {m.full_name}
+                      </span>
+                      <span className="font-mono text-mono-md text-light-on-surface-variant">
+                        {m.member_code}
+                      </span>
+                    </td>
+                    <td className="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface-variant">
+                      <span className="block">{m.nim || "-"}</span>
+                      {m.phone ? (
+                        <span className="font-body text-[12px] text-light-on-surface-variant block">
+                          {m.phone}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="px-gutter-md py-gutter-md">
+                      <select
+                        aria-label={`Peran ${m.full_name}`}
+                        disabled={busy}
+                        value={m.role}
+                        onChange={(e) =>
+                          handleRoleChange(m.id, e.target.value as UserRole)
+                        }
+                        className="rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-1 font-label text-label-sm"
+                      >
+                        <option value="pelanggan">Pelanggan</option>
+                        <option value="anggota">Anggota</option>
+                        <option value="kasir">Kasir</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </td>
+                    <td className="px-gutter-md py-gutter-md text-right font-title text-title-sm text-light-primary tabular-nums">
+                      {m.points_balance.toLocaleString("id-ID")} Poin
+                    </td>
+                    <td className="px-gutter-md py-gutter-md">
+                      <StatusBadge
+                        label={m.is_active ? "Aktif" : "Nonaktif"}
+                        tone={m.is_active ? "success" : "error"}
+                      />
+                    </td>
+                    <td className="px-gutter-lg py-gutter-md text-right">
+                      <div className="inline-flex gap-gutter-xs">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPointsTarget(m);
+                            setPointsDelta("10");
+                            setPointsReason("Bonus keaktifan anggota");
+                          }}
+                          className="px-gutter-sm py-1 rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm hover:bg-gold-brand"
+                        >
+                          Sesuaikan Poin
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleToggleActive(m)}
+                          className="px-gutter-sm py-1 rounded border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low"
+                        >
+                          {m.is_active ? "Nonaktifkan" : "Aktifkan"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

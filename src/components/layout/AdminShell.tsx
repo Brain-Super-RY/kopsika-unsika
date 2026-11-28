@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { clearAllClientCartData } from "@/features/cart/cartStorage";
 import { getInitials } from "@/lib/utils";
@@ -52,6 +52,7 @@ export function AdminShell({
   adminName?: string;
   children: React.ReactNode;
 }) {
+  const router = useRouter();
   const pathname = usePathname();
   const [preferLaporan, setPreferLaporan] = useState(false);
   const [pendingNav, setPendingNav] = useState<{
@@ -74,7 +75,8 @@ export function AdminShell({
     clearAllClientCartData();
     const supabase = createClient();
     await supabase.auth.signOut();
-    window.location.assign("/login");
+    router.replace("/login");
+    router.refresh();
   }
 
   return (

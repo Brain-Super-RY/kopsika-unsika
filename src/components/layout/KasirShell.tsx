@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { clearAllClientCartData } from "@/features/cart/cartStorage";
 import { getInitials } from "@/lib/utils";
@@ -22,13 +23,15 @@ export function KasirShell({
   role: string;
   children: React.ReactNode;
 }) {
+  const router = useRouter();
   const initials = getInitials(cashierName, "KS");
 
   async function handleLogout() {
     clearAllClientCartData();
     const supabase = createClient();
     await supabase.auth.signOut();
-    window.location.assign("/login");
+    router.replace("/login");
+    router.refresh();
   }
 
   return (

@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isValidUuid } from "@/lib/server-validation";
 import { MobileShell } from "@/components/layout/MobileShell";
 import {
   PaymentClient,
@@ -17,6 +18,9 @@ export default async function PembayaranPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
+  if (!isValidUuid(id)) {
+    notFound();
+  }
   const supabase = await createClient();
   const {
     data: { user },

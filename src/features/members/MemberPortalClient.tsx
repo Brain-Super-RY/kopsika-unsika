@@ -80,7 +80,8 @@ export function MemberPortalClient({
     clearAllClientCartData();
     const supabase = createClient();
     await supabase.auth.signOut();
-    window.location.assign("/login");
+    router.replace("/login");
+    router.refresh();
   }
 
   async function handleSaveProfile(e: React.FormEvent) {

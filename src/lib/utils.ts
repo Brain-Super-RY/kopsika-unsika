@@ -190,3 +190,31 @@ export function getInitials(fullName: string, fallback = "KP"): string {
     .toUpperCase();
   return initials || fallback;
 }
+
+export function getCurrentWibYear(now: Date = new Date()): number {
+  const yearStr = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+  }).format(now);
+  return Number(yearStr) || now.getFullYear();
+}
+
+export function getDefaultReportDateRange(now: Date = new Date()): {
+  from: string;
+  to: string;
+} {
+  const ymd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const [yearStr, monthStr] = ymd.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return {
+    from: `${yearStr}-${monthStr}-01`,
+    to: `${yearStr}-${monthStr}-${String(lastDay).padStart(2, "0")}`,
+  };
+}

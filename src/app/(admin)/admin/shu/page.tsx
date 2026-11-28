@@ -1,5 +1,6 @@
 import React from "react";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentWibYear, getDefaultReportDateRange } from "@/lib/utils";
 import {
   ShuReportsClient,
   type SalesSummaryOrder,
@@ -10,7 +11,8 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminShuPage() {
   const supabase = await createClient();
-  const fiscalYear = 2026;
+  const fiscalYear = getCurrentWibYear();
+  const defaultRange = getDefaultReportDateRange();
 
   const [{ data: period }, { data: distRows }, { data: orders }] =
     await Promise.all([
@@ -55,6 +57,8 @@ export default async function AdminShuPage() {
       initialPool={period?.total_pool ?? 42500000}
       initialDistributions={mappedDist}
       orders={(orders as SalesSummaryOrder[]) ?? []}
+      defaultFromDate={defaultRange.from}
+      defaultToDate={defaultRange.to}
     />
   );
 }

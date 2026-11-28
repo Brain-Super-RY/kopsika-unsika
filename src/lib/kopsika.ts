@@ -28,6 +28,8 @@ export {
   formatShortDate,
   formatTimeWib,
   generateSalesCsv,
+  getCurrentWibYear,
+  getDefaultReportDateRange,
   getInitials,
   getStockStatus,
   isSafeImageUrl,

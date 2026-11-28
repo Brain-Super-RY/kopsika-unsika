@@ -133,6 +133,11 @@ describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
     assert.ok(rKas.data.session, `Kasir login failed: ${rKas.error?.message}`);
     assert.ok(rAdm.data.session, `Admin login failed: ${rAdm.error?.message}`);
 
+    await adminClient
+      .from("profiles")
+      .update({ role: "pelanggan" })
+      .eq("id", rPel.data.session.user.id);
+
     [pelangganCookie, anggotaCookie, kasirCookie, adminCookie] =
       await Promise.all([
         buildCookieHeader(rPel.data.session),

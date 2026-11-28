@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { formatRupiah } from "@/lib/utils";
+import { formatRupiah, getDefaultReportDateRange } from "@/lib/utils";
 import { SalesReportSection } from "./SalesReportSection";
 import {
   ShuDistributionTable,
@@ -25,11 +25,15 @@ export function ShuReportsClient({
   initialPool,
   initialDistributions,
   orders,
+  defaultFromDate,
+  defaultToDate,
 }: {
   initialYear: number;
   initialPool: number;
   initialDistributions: ShuDistRow[];
   orders: SalesSummaryOrder[];
+  defaultFromDate?: string;
+  defaultToDate?: string;
 }) {
   const router = useRouter();
   const [fiscalYear, setFiscalYear] = useState(initialYear);
@@ -37,8 +41,11 @@ export function ShuReportsClient({
   const [distributions, setDistributions] =
     useState<ShuDistRow[]>(initialDistributions);
 
-  const [fromDate, setFromDate] = useState("2026-11-01");
-  const [toDate, setToDate] = useState("2026-12-31");
+  const fallbackRange = useMemo(() => getDefaultReportDateRange(), []);
+  const [fromDate, setFromDate] = useState(
+    defaultFromDate ?? fallbackRange.from
+  );
+  const [toDate, setToDate] = useState(defaultToDate ?? fallbackRange.to);
 
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -148,7 +155,7 @@ export function ShuReportsClient({
               min={2020}
               max={2035}
               value={fiscalYear}
-              onChange={(e) => setFiscalYear(Number(e.target.value) || 2026)}
+              onChange={(e) => setFiscalYear(Number(e.target.value) || initialYear)}
               className="w-24 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-gutter-sm py-gutter-xs font-mono text-mono-md"
             />
           </label>

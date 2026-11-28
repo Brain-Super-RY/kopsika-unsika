@@ -5,6 +5,8 @@ import {
   calculateProportionalShu,
   formatRupiah,
   generateSalesCsv,
+  getCurrentWibYear,
+  getDefaultReportDateRange,
   getStockStatus,
   isSafeImageUrl,
   isSafeNextPath,
@@ -456,5 +458,21 @@ describe("kopsika business logic", () => {
       "deadlock detected while waiting for ShareLock"
     );
     assert.ok(contention.includes("banyak pesanan secara bersamaan"));
+  });
+
+  it("computes WIB fiscal year and monthly report date range dynamically", () => {
+    const sample = new Date("2026-02-15T18:30:00Z"); // 2026-02-16 01:30 WIB
+    assert.equal(getCurrentWibYear(sample), 2026);
+    assert.deepEqual(getDefaultReportDateRange(sample), {
+      from: "2026-02-01",
+      to: "2026-02-28",
+    });
+
+    const leapYearBoundary = new Date("2028-02-29T20:00:00Z"); // 2028-03-01 03:00 WIB
+    assert.equal(getCurrentWibYear(leapYearBoundary), 2028);
+    assert.deepEqual(getDefaultReportDateRange(leapYearBoundary), {
+      from: "2028-03-01",
+      to: "2028-03-31",
+    });
   });
 });

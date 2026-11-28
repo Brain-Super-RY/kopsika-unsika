@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Fira_Code, Plus_Jakarta_Sans, Radio_Canada_Big } from "next/font/google";
+import { PwaRegistrar } from "@/components/layout/PwaRegistrar";
 import { CartProvider } from "@/features/cart/CartContext";
 import "./globals.css";
 
@@ -25,6 +26,16 @@ export const metadata: Metadata = {
   title: "Kopsika Platform — Koperasi Mahasiswa UNSIKA",
   description:
     "Toko daring kampus, portal anggota, kasir POS, manajemen inventaris, dan SHU Koperasi Mahasiswa Universitas Singaperbangsa Karawang.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Kopsika UNSIKA",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#B07D00",
 };
 
 export default function RootLayout({
@@ -45,6 +56,7 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-light-surface text-light-on-surface font-body antialiased">
+        <PwaRegistrar />
         <CartProvider>{children}</CartProvider>
       </body>
     </html>
