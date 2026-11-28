@@ -44,6 +44,38 @@ import type {
 } from "./types";
 
 const POS_DRAFT_KEY = "kopsika_pos_draft_v1";
+const POS_SOUND_KEY = "kopsika_pos_sound_v1";
+
+function playOrderChime() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const freqs = [587.33, 880];
+    freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + idx * 0.14 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.18);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.19);
+    });
+    setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 600);
+  } catch {
+    // Ignore audio errors when browser blocks autoplay
+  }
+}
 
 function subscribeOnline(cb: () => void) {
   window.addEventListener("online", cb);
@@ -82,6 +114,12 @@ export function PosClient({
   const [paymentMethod, setPaymentMethod] = useState<"Tunai" | "QRIS">("Tunai");
   const [cashReceived, setCashReceived] = useState("");
   const [paperWidth, setPaperWidth] = useState<ReceiptPaperWidth>("58mm");
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [incomingOrderAlert, setIncomingOrderAlert] = useState<{
+    id: string;
+    order_code: string;
+    total_amount: number;
+  } | null>(null);
 
   const [memberInput, setMemberInput] = useState("");
   const [foundMember, setFoundMember] = useState<FoundMember | null>(null);
@@ -102,6 +140,16 @@ export function PosClient({
   const memberInputRef = useRef<HTMLInputElement | null>(null);
   const completePosActionRef = useRef<() => void>(() => {});
   const wasOnlineRef = useRef(isOnline);
+  const soundEnabledRef = useRef(true);
+  const seenPaidIdsRef = useRef<Set<string>>(
+    new Set(
+      initialPreorders.filter((o) => o.status === "dibayar").map((o) => o.id)
+    )
+  );
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
 
   const posSignature = useMemo(
     () =>
@@ -113,7 +161,7 @@ export function PosClient({
     [cart, paymentMethod, foundMember]
   );
 
-  // Restore local POS draft, offline queue, and receipt paper width on mount
+  // Restore local POS draft, offline queue, receipt paper width, and sound preference on mount
   useEffect(() => {
     const timer = setTimeout(() => {
       try {
@@ -152,6 +200,12 @@ export function PosClient({
         const savedPaper = window.localStorage.getItem(POS_PAPER_WIDTH_KEY);
         if (savedPaper === "58mm" || savedPaper === "80mm") {
           setPaperWidth(savedPaper);
+        }
+
+        const savedSound = window.localStorage.getItem(POS_SOUND_KEY);
+        if (savedSound === "false") {
+          setSoundEnabled(false);
+          soundEnabledRef.current = false;
         }
       } catch {
         // Ignore storage read error
@@ -192,15 +246,16 @@ export function PosClient({
     writePosQueue(offlineQueue);
   }, [offlineQueue, draftRestored]);
 
-  // Persist paper width preference
+  // Persist paper width & sound preferences
   useEffect(() => {
     if (!draftRestored) return;
     try {
       window.localStorage.setItem(POS_PAPER_WIDTH_KEY, paperWidth);
+      window.localStorage.setItem(POS_SOUND_KEY, String(soundEnabled));
     } catch {
       // Ignore
     }
-  }, [paperWidth, draftRestored]);
+  }, [paperWidth, soundEnabled, draftRestored]);
 
   const searchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -233,7 +288,7 @@ export function PosClient({
   function addProductToPos(p: Product) {
     setErrMsg(null);
     if (!p.is_preorder && p.stock <= 0) {
-      setErrMsg(`Stok ${p.name} sedang habis.`);
+      setErrMsg(`Mohon maaf, stok ${p.name} saat ini sedang habis.`);
       return;
     }
     setCart((prev) => {
@@ -406,7 +461,30 @@ export function PosClient({
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "orders" },
-        () => {
+        (payload) => {
+          const row = payload.new as {
+            id?: string;
+            channel?: string;
+            status?: OrderStatus;
+            order_code?: string;
+            total_amount?: number;
+          } | null;
+          if (
+            row?.id &&
+            row.channel === "online" &&
+            row.status === "dibayar" &&
+            !seenPaidIdsRef.current.has(row.id)
+          ) {
+            seenPaidIdsRef.current.add(row.id);
+            setIncomingOrderAlert({
+              id: row.id,
+              order_code: row.order_code || "",
+              total_amount: Number(row.total_amount ?? 0),
+            });
+            if (soundEnabledRef.current) {
+              playOrderChime();
+            }
+          }
           void refreshPreorders();
         }
       )
@@ -643,7 +721,7 @@ export function PosClient({
         }
         setErrMsg(
           data?.error ||
-            "Gagal menyelesaikan transaksi POS. Draf barang masih tersimpan—silakan ulangi."
+            "Mohon maaf, transaksi POS belum dapat diselesaikan. Draf barang masih tersimpan, silakan ulangi."
         );
         return;
       }
@@ -794,18 +872,68 @@ export function PosClient({
             Cetak
           </span>
         </div>
-        <StatusBadge
-          label={
-            !isOnline
-              ? "Offline — Antrean Lokal Aktif"
-              : realtimeReady
-              ? "Online • Real-Time"
-              : "Koneksi Online"
-          }
-          tone={isOnline ? "success" : "warning"}
-          icon={isOnline ? (realtimeReady ? "sync" : "wifi") : "wifi_off"}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((v) => !v)}
+            className="inline-flex items-center gap-1 px-gutter-sm py-1 rounded-full border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-secondary-container font-label text-label-sm text-light-on-surface transition-colors duration-120"
+          >
+            <span className="material-symbols-outlined text-[15px] text-light-primary">
+              {soundEnabled ? "notifications_active" : "notifications_off"}
+            </span>
+            <span>{soundEnabled ? "Suara Aktif" : "Suara Mati"}</span>
+          </button>
+          <StatusBadge
+            label={
+              !isOnline
+                ? "Offline — Antrean Lokal Aktif"
+                : realtimeReady
+                ? "Online • Real-Time"
+                : "Koneksi Online"
+            }
+            tone={isOnline ? "success" : "warning"}
+            icon={isOnline ? (realtimeReady ? "sync" : "wifi") : "wifi_off"}
+          />
+        </div>
       </div>
+
+      {incomingOrderAlert ? (
+        <div
+          role="status"
+          className="mb-gutter-md rounded-lg bg-warning-container text-on-warning-container border border-light-outline-variant px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm no-print"
+        >
+          <div className="flex items-center gap-2 font-body text-body-sm">
+            <span className="material-symbols-outlined text-[20px] text-warning">
+              notifications_active
+            </span>
+            <span>
+              Pesanan online baru{" "}
+              <strong>#{incomingOrderAlert.order_code}</strong> (
+              {formatRupiah(incomingOrderAlert.total_amount)}) telah dibayar dan
+              siap diproses.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setTab("preorder");
+                setIncomingOrderAlert(null);
+              }}
+              className="px-gutter-sm py-1 rounded-lg bg-light-primary text-light-on-primary font-label text-label-sm"
+            >
+              Buka Antrean Pre-Order
+            </button>
+            <button
+              type="button"
+              onClick={() => setIncomingOrderAlert(null)}
+              className="px-gutter-sm py-1 rounded-lg border border-light-outline-variant font-label text-label-sm"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {errMsg ? (
         <div

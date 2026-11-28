@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
+  formatPoliteCheckoutError,
   isConflictMessage,
   validateOrderItems,
 } from "@/lib/server-validation";
@@ -112,10 +113,11 @@ export async function POST(request: NextRequest) {
   });
 
   if (error || !data?.order_code) {
-    const msg = error?.message || "Gagal menyelesaikan transaksi POS.";
+    const rawMsg = error?.message || "Gagal menyelesaikan transaksi POS.";
+    const isConflict = isConflictMessage(rawMsg);
     return NextResponse.json(
-      { error: msg },
-      { status: isConflictMessage(msg) ? 409 : 400 }
+      { error: formatPoliteCheckoutError(rawMsg) },
+      { status: isConflict ? 409 : 400 }
     );
   }
 

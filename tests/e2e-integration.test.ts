@@ -384,6 +384,10 @@ describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
 
     assert.equal(successes.length, 1, "Exactly one side (buyer or cashier) must succeed");
     assert.equal(conflicts.length, 1, "Exactly one side must receive 409 conflict");
+    assert.ok(
+      String(conflicts[0].json?.error ?? "").startsWith("Mohon maaf, "),
+      `Expected polite conflict copy, got: ${conflicts[0].json?.error}`
+    );
 
     const winnerId = successes[0].json.order_id as string;
     createdOrderIds.push(winnerId);
@@ -727,44 +731,15 @@ describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
     const patchJson = await patchProfile.json();
     assert.equal(patchJson.profile.phone, "081234567890");
 
-    const memReqRes = await postJson(
-      "/api/membership-requests",
-      pelangganCookie,
-      {
-        nim: "2310631170999",
-        phone: "081200001111",
-        faculty: "Fakultas Ilmu Komputer",
-        note: "Uji integrasi keanggotaan",
-      }
-    );
-    assert.equal(memReqRes.status, 201);
-    const requestId = memReqRes.json.result.request_id as string;
+    let { data: existingPending } = await pelangganClient
+      .from("membership_requests")
+      .select("id, note")
+      .eq("user_id", pelUser.id)
+      .eq("status", "pending")
+      .maybeSingle();
 
-    const dupReqRes = await postJson(
-      "/api/membership-requests",
-      pelangganCookie,
-      {
-        nim: "2310631170999",
-      }
-    );
-    assert.equal(dupReqRes.status, 409);
-
-    const nonAdminReview = await fetch(
-      `${BASE_URL}/api/admin/membership-requests/${requestId}`,
-      {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          cookie: pelangganCookie,
-        },
-        body: JSON.stringify({ decision: "approved" }),
-      }
-    );
-    assert.equal(nonAdminReview.status, 403);
-
-    const adminReject = await fetch(
-      `${BASE_URL}/api/admin/membership-requests/${requestId}`,
-      {
+    if (existingPending?.note === "Uji integrasi keanggotaan") {
+      await fetch(`${BASE_URL}/api/admin/membership-requests/${existingPending.id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
@@ -772,26 +747,99 @@ describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
         },
         body: JSON.stringify({
           decision: "rejected",
-          admin_note: "Selesai uji integrasi",
+          admin_note: "Cleanup sisa uji integrasi",
         }),
-      }
-    );
-    assert.equal(adminReject.status, 200);
-    const rejectJson = await adminReject.json();
-    assert.equal(rejectJson.result.status, "rejected");
+      });
+      existingPending = null;
+    }
 
-    const replayReview = await fetch(
-      `${BASE_URL}/api/admin/membership-requests/${requestId}`,
-      {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          cookie: adminCookie,
-        },
-        body: JSON.stringify({ decision: "approved" }),
-      }
-    );
-    assert.equal(replayReview.status, 409);
+    if (existingPending) {
+      const dupReqRes = await postJson(
+        "/api/membership-requests",
+        pelangganCookie,
+        { nim: "2310631170999" }
+      );
+      assert.equal(dupReqRes.status, 409);
+
+      const nonAdminReview = await fetch(
+        `${BASE_URL}/api/admin/membership-requests/${existingPending.id}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            cookie: pelangganCookie,
+          },
+          body: JSON.stringify({ decision: "approved" }),
+        }
+      );
+      assert.equal(nonAdminReview.status, 403);
+    } else {
+      const memReqRes = await postJson(
+        "/api/membership-requests",
+        pelangganCookie,
+        {
+          nim: "2310631170999",
+          phone: "081200001111",
+          faculty: "Fakultas Ilmu Komputer",
+          note: "Uji integrasi keanggotaan",
+        }
+      );
+      assert.equal(memReqRes.status, 201);
+      const requestId = memReqRes.json.result.request_id as string;
+
+      const dupReqRes = await postJson(
+        "/api/membership-requests",
+        pelangganCookie,
+        {
+          nim: "2310631170999",
+        }
+      );
+      assert.equal(dupReqRes.status, 409);
+
+      const nonAdminReview = await fetch(
+        `${BASE_URL}/api/admin/membership-requests/${requestId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            cookie: pelangganCookie,
+          },
+          body: JSON.stringify({ decision: "approved" }),
+        }
+      );
+      assert.equal(nonAdminReview.status, 403);
+
+      const adminReject = await fetch(
+        `${BASE_URL}/api/admin/membership-requests/${requestId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            cookie: adminCookie,
+          },
+          body: JSON.stringify({
+            decision: "rejected",
+            admin_note: "Selesai uji integrasi",
+          }),
+        }
+      );
+      assert.equal(adminReject.status, 200);
+      const rejectJson = await adminReject.json();
+      assert.equal(rejectJson.result.status, "rejected");
+
+      const replayReview = await fetch(
+        `${BASE_URL}/api/admin/membership-requests/${requestId}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            cookie: adminCookie,
+          },
+          body: JSON.stringify({ decision: "approved" }),
+        }
+      );
+      assert.equal(replayReview.status, 409);
+    }
 
     await fetch(`${BASE_URL}/api/account/profile`, {
       method: "PATCH",

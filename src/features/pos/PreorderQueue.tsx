@@ -17,13 +17,21 @@ export function PreorderQueue({
   onRefresh: () => void;
   onAdvanceOrder: (orderId: string, nextStatus: OrderStatus) => void;
 }) {
+  const paidCount = preorders.filter((p) => p.status === "dibayar").length;
+
   return (
     <section className="flex flex-col gap-gutter-lg no-print">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
         <div>
-          <h1 className="font-headline text-headline-md text-light-on-surface">
-            Daftar Pesanan Pre-Order Siap Diproses
-          </h1>
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            <h1 className="font-headline text-headline-md text-light-on-surface">
+              Daftar Pesanan Pre-Order Siap Diproses
+            </h1>
+            <StatusBadge
+              label={`${paidCount} Siap Diproses`}
+              tone={paidCount > 0 ? "gold" : "success"}
+            />
+          </div>
           <p className="font-body text-body-md text-light-on-surface-variant">
             Kelola konfirmasi pembayaran dan serah terima pesanan toko daring.
           </p>
