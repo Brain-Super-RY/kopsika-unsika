@@ -1,6 +1,7 @@
 "use client";
 
 import React, {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -77,6 +78,7 @@ export function PosClient({
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<ReceiptData | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [realtimeReady, setRealtimeReady] = useState(false);
   const busyRef = useRef(false);
   const posIdemRef = useRef<{ sig: string; key: string } | null>(null);
 
@@ -258,31 +260,22 @@ export function PosClient({
     }
   }
 
-  async function refreshData() {
+  const refreshPreorders = useCallback(async () => {
     const supabase = createClient();
-    await supabase.rpc("expire_unpaid_orders");
-    const [{ data: prods }, { data: ords }] = await Promise.all([
-      supabase
-        .from("products")
-        .select("*")
-        .eq("is_active", true)
-        .order("name", { ascending: true }),
-      supabase
-        .from("orders")
-        .select(
-          "id, order_code, status, payment_method, total_amount, pickup_note, created_at, profiles:user_id(full_name, member_code), order_items(id, product_name, quantity, variant_label, is_preorder)"
-        )
-        .eq("channel", "online")
-        .in("status", [
-          "menunggu_pembayaran",
-          "dibayar",
-          "diproses",
-          "siap_diambil",
-        ])
-        .order("created_at", { ascending: false }),
-    ]);
+    const { data: ords } = await supabase
+      .from("orders")
+      .select(
+        "id, order_code, status, payment_method, total_amount, pickup_note, created_at, profiles:user_id(full_name, member_code), order_items(id, product_name, quantity, variant_label, is_preorder)"
+      )
+      .eq("channel", "online")
+      .in("status", [
+        "menunggu_pembayaran",
+        "dibayar",
+        "diproses",
+        "siap_diambil",
+      ])
+      .order("created_at", { ascending: false });
 
-    if (prods) setProducts(prods as Product[]);
     if (ords) {
       const mapped: PreorderQueueItem[] = ords.map(
         (o: Record<string, unknown>) => {
@@ -305,6 +298,80 @@ export function PosClient({
       );
       setPreorders(mapped);
     }
+  }, []);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel("kopsika-pos-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "products" },
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const deletedId = (payload.old as { id?: string } | null)?.id;
+            if (deletedId) {
+              setProducts((prev) => prev.filter((p) => p.id !== deletedId));
+              setCart((prev) => prev.filter((c) => c.product.id !== deletedId));
+            }
+            return;
+          }
+          const updated = payload.new as Product | null;
+          if (!updated?.id) return;
+          setProducts((prev) => {
+            if (!updated.is_active) {
+              return prev.filter((p) => p.id !== updated.id);
+            }
+            const exists = prev.some((p) => p.id === updated.id);
+            const next = exists
+              ? prev.map((p) => (p.id === updated.id ? updated : p))
+              : [...prev, updated];
+            return [...next].sort((a, b) => a.name.localeCompare(b.name));
+          });
+          setCart((prev) =>
+            prev.map((line) => {
+              if (line.product.id !== updated.id) return line;
+              const maxAllowed = updated.is_preorder ? 99 : updated.stock;
+              return {
+                product: updated,
+                quantity:
+                  maxAllowed > 0
+                    ? Math.min(line.quantity, maxAllowed)
+                    : line.quantity,
+              };
+            })
+          );
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "orders" },
+        () => {
+          void refreshPreorders();
+        }
+      )
+      .subscribe((status) => {
+        setRealtimeReady(status === "SUBSCRIBED");
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [refreshPreorders]);
+
+  async function refreshData() {
+    const supabase = createClient();
+    await supabase.rpc("expire_unpaid_orders");
+    const [{ data: prods }] = await Promise.all([
+      supabase
+        .from("products")
+        .select("*")
+        .eq("is_active", true)
+        .order("name", { ascending: true }),
+      refreshPreorders(),
+    ]);
+
+    if (prods) setProducts(prods as Product[]);
   }
 
   async function handleCompletePos() {
@@ -441,9 +508,15 @@ export function PosClient({
           setelah pindai barcode/SKU untuk menambah item otomatis.
         </span>
         <StatusBadge
-          label={isOnline ? "Koneksi Online" : "Offline — Draf Tersimpan Lokal"}
+          label={
+            !isOnline
+              ? "Offline — Draf Tersimpan Lokal"
+              : realtimeReady
+              ? "Online • Real-Time"
+              : "Koneksi Online"
+          }
           tone={isOnline ? "success" : "warning"}
-          icon={isOnline ? "wifi" : "wifi_off"}
+          icon={isOnline ? (realtimeReady ? "sync" : "wifi") : "wifi_off"}
         />
       </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import {
@@ -8,8 +8,13 @@ import {
   type Product,
   type ProductCategory,
 } from "@/lib/constants";
-import { formatRupiah, getStockStatus } from "@/lib/utils";
+import { formatRupiah, getStockStatus, isSafeImageUrl } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import {
+  InventoryLogsTable,
+  type InventoryLogReason,
+  type InventoryLogRow,
+} from "./InventoryLogsTable";
 import {
   ProductFormModal,
   type ProductFormValues,
@@ -26,15 +31,21 @@ const EMPTY_FORM: ProductFormValues = {
   isPreorder: false,
   preorderEstimate: "",
   description: "",
+  imageUrl: "",
 };
 
 export function InventoryClient({
   initialProducts,
+  initialLogs,
 }: {
   initialProducts: Product[];
+  initialLogs: InventoryLogRow[];
 }) {
   const router = useRouter();
+  const [tab, setTab] = useState<"products" | "logs">("products");
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [logs, setLogs] = useState<InventoryLogRow[]>(initialLogs);
+  const [realtimeReady, setRealtimeReady] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<"Semua" | ProductCategory>("Semua");
 
@@ -46,6 +57,7 @@ export function InventoryClient({
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formValues, setFormValues] = useState<ProductFormValues>(EMPTY_FORM);
+  const [uploading, setUploading] = useState(false);
 
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -71,14 +83,86 @@ export function InventoryClient({
     });
   }, [products, search, category]);
 
-  async function reloadProducts() {
+  const reloadProducts = useCallback(async () => {
     const supabase = createClient();
     const { data } = await supabase
       .from("products")
       .select("*")
       .order("stock", { ascending: true });
     if (data) setProducts(data as Product[]);
-  }
+  }, []);
+
+  const reloadLogs = useCallback(async () => {
+    const supabase = createClient();
+    const { data } = await supabase
+      .from("inventory_logs")
+      .select(
+        "id, product_id, change_qty, stock_after, reason, note, created_at, products:product_id(name, sku), profiles:actor_id(full_name)"
+      )
+      .order("created_at", { ascending: false })
+      .limit(80);
+    if (!data) return;
+    setLogs(
+      data.map((r: Record<string, unknown>) => {
+        const prod = r.products as { name?: string; sku?: string } | null;
+        const actor = r.profiles as { full_name?: string } | null;
+        return {
+          id: String(r.id),
+          product_id: String(r.product_id),
+          product_name: prod?.name || "Produk Terhapus",
+          product_sku: prod?.sku || "-",
+          change_qty: Number(r.change_qty),
+          stock_after: Number(r.stock_after),
+          reason: r.reason as InventoryLogReason,
+          actor_name: actor?.full_name || "Sistem",
+          note: (r.note as string | null) ?? null,
+          created_at: String(r.created_at),
+        };
+      })
+    );
+  }, []);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel("kopsika-inventory-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "products" },
+        (payload) => {
+          if (payload.eventType === "DELETE") {
+            const deletedId = (payload.old as { id?: string } | null)?.id;
+            if (deletedId) {
+              setProducts((prev) => prev.filter((p) => p.id !== deletedId));
+            }
+            return;
+          }
+          const updated = payload.new as Product | null;
+          if (!updated?.id) return;
+          setProducts((prev) => {
+            const exists = prev.some((p) => p.id === updated.id);
+            const next = exists
+              ? prev.map((p) => (p.id === updated.id ? updated : p))
+              : [...prev, updated];
+            return [...next].sort((a, b) => a.stock - b.stock);
+          });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "inventory_logs" },
+        () => {
+          void reloadLogs();
+        }
+      )
+      .subscribe((status) => {
+        setRealtimeReady(status === "SUBSCRIBED");
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [reloadLogs]);
 
   function openStockModal(p: Product) {
     setStockTarget(p);
@@ -107,9 +191,33 @@ export function InventoryClient({
       isPreorder: p.is_preorder,
       preorderEstimate: p.preorder_estimate ?? "",
       description: p.description,
+      imageUrl: p.image_url ?? "",
     });
     setErrMsg(null);
     setProductModalOpen(true);
+  }
+
+  async function handleUploadImage(file: File) {
+    setUploading(true);
+    setErrMsg(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/products/upload", {
+        method: "POST",
+        body: fd,
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.url) {
+        setErrMsg(json?.error || "Gagal mengunggah foto produk.");
+        return;
+      }
+      setFormValues((prev) => ({ ...prev, imageUrl: json.url }));
+    } catch {
+      setErrMsg("Gangguan jaringan saat mengunggah foto.");
+    } finally {
+      setUploading(false);
+    }
   }
 
   async function handleSaveStock(e: React.FormEvent) {
@@ -136,7 +244,7 @@ export function InventoryClient({
       if (!res.ok) {
         setErrMsg(json?.error || "Gagal memperbarui stok produk.");
         if (res.status === 409) {
-          await reloadProducts();
+          await Promise.all([reloadProducts(), reloadLogs()]);
           router.refresh();
         }
         return;
@@ -146,7 +254,7 @@ export function InventoryClient({
         `Stok ${stockTarget.name} diperbarui menjadi ${nextStock} (batas min ${nextMinStock}).`
       );
       setStockTarget(null);
-      await reloadProducts();
+      await Promise.all([reloadProducts(), reloadLogs()]);
       router.refresh();
     } catch {
       setErrMsg("Gangguan jaringan saat memperbarui stok.");
@@ -183,6 +291,10 @@ export function InventoryClient({
 
   async function handleSaveProduct(e: React.FormEvent) {
     e.preventDefault();
+    if (!isSafeImageUrl(formValues.imageUrl)) {
+      setErrMsg("URL foto tidak valid. Gunakan /images/... atau https://...");
+      return;
+    }
     setBusy(true);
     setErrMsg(null);
     try {
@@ -191,6 +303,7 @@ export function InventoryClient({
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-|-$/g, "");
+      const cleanImage = formValues.imageUrl.trim();
       const payload = {
         sku: formValues.sku.trim().toUpperCase(),
         name: formValues.name.trim(),
@@ -206,7 +319,7 @@ export function InventoryClient({
           ? formValues.preorderEstimate.trim() || "Estimasi 7 hari kerja"
           : null,
         description: formValues.description.trim(),
-        image_url: editingId ? undefined : "/images/hero-banner.jpg",
+        image_url: cleanImage || (editingId ? undefined : "/images/hero-banner.jpg"),
         updated_at: new Date().toISOString(),
       };
 
@@ -235,12 +348,17 @@ export function InventoryClient({
     <>
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
         <div>
-          <h1 className="font-headline text-headline-lg text-light-on-surface">
-            Manajemen Inventaris
-          </h1>
+          <div className="flex items-center gap-gutter-sm flex-wrap">
+            <h1 className="font-headline text-headline-lg text-light-on-surface">
+              Manajemen Inventaris
+            </h1>
+            {realtimeReady ? (
+              <StatusBadge label="Real-Time Aktif" tone="success" icon="sync" />
+            ) : null}
+          </div>
           <p className="font-body text-body-md text-light-on-surface-variant">
-            Pantau ketersediaan stok barang toko, batas minimum, dan katalog
-            aktif.
+            Pantau ketersediaan stok, riwayat mutasi masuk-keluar, dan katalog
+            aktif secara real-time.
           </p>
         </div>
 
@@ -267,147 +385,195 @@ export function InventoryClient({
         </div>
       </header>
 
+      <div
+        role="tablist"
+        aria-label="Tampilan Inventaris"
+        className="inline-flex self-start gap-gutter-xs p-gutter-xs rounded-lg bg-light-surface-container-low border border-light-outline-variant"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "products"}
+          onClick={() => setTab("products")}
+          className={`px-gutter-md py-gutter-xs rounded-lg font-label text-label-md transition-colors duration-120 ${
+            tab === "products"
+              ? "bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant"
+              : "text-light-on-surface-variant hover:text-light-on-surface"
+          }`}
+        >
+          Daftar Produk ({products.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "logs"}
+          onClick={() => setTab("logs")}
+          className={`px-gutter-md py-gutter-xs rounded-lg font-label text-label-md transition-colors duration-120 ${
+            tab === "logs"
+              ? "bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant"
+              : "text-light-on-surface-variant hover:text-light-on-surface"
+          }`}
+        >
+          Riwayat Mutasi Stok ({logs.length})
+        </button>
+      </div>
+
       {msg ? (
         <div className="rounded-lg bg-success-container text-on-success-container px-gutter-md py-gutter-sm font-body text-body-sm">
           {msg}
         </div>
       ) : null}
 
-      <section className="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
-        <div className="flex items-center gap-gutter-sm flex-wrap">
-          <StatusBadge
-            label={`${lowStockCount} Produk Stok Menipis`}
-            tone={lowStockCount > 0 ? "error" : "success"}
-            icon="warning"
-          />
-          {PRODUCT_CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-md transition-colors duration-120 ${
-                category === cat
-                  ? "bg-light-primary text-light-on-primary"
-                  : "bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant"
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
+      {tab === "products" ? (
+        <>
+          <section className="flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
+            <div className="flex items-center gap-gutter-sm flex-wrap">
+              <StatusBadge
+                label={`${lowStockCount} Produk Stok Menipis`}
+                tone={lowStockCount > 0 ? "error" : "success"}
+                icon="warning"
+              />
+              {PRODUCT_CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategory(cat)}
+                  className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-md transition-colors duration-120 ${
+                    category === cat
+                      ? "bg-light-primary text-light-on-primary"
+                      : "bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface-variant"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
 
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari nama produk atau SKU..."
-          className="w-full md:w-72 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-xs font-body text-body-md"
-        />
-      </section>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cari nama produk atau SKU..."
+              className="w-full md:w-72 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest px-gutter-md py-gutter-xs font-body text-body-md"
+            />
+          </section>
 
-      <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
-              <tr>
-                <th className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant">
-                  Produk
-                </th>
-                <th className="px-gutter-md py-gutter-md font-label text-label-md text-light-on-surface-variant">
-                  Kategori
-                </th>
-                <th className="px-gutter-md py-gutter-md text-right font-label text-label-md text-light-on-surface-variant">
-                  Harga
-                </th>
-                <th className="px-gutter-md py-gutter-md text-right font-label text-label-md text-light-on-surface-variant">
-                  Stok Saat Ini
-                </th>
-                <th className="px-gutter-md py-gutter-md text-right font-label text-label-md text-light-on-surface-variant">
-                  Stok Minimum
-                </th>
-                <th className="px-gutter-md py-gutter-md font-label text-label-md text-light-on-surface-variant">
-                  Status
-                </th>
-                <th className="px-gutter-lg py-gutter-md text-right font-label text-label-md text-light-on-surface-variant">
-                  Aksi
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-light-outline-variant">
-              {filtered.map((p) => {
-                const st = getStockStatus(p);
-                return (
-                  <tr key={p.id} className={p.is_active ? "" : "opacity-60"}>
-                    <td className="px-gutter-lg py-gutter-md">
-                      <span className="font-title text-title-sm text-light-on-surface block">
-                        {p.name}
-                      </span>
-                      <span className="font-mono text-mono-md text-light-on-surface-variant">
-                        {p.sku}
-                      </span>
-                    </td>
-                    <td className="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">
-                      {p.category}
-                    </td>
-                    <td className="px-gutter-md py-gutter-md text-right font-title text-title-sm tabular-nums">
-                      {formatRupiah(p.price)}
-                    </td>
-                    <td className="px-gutter-md py-gutter-md text-right font-mono text-mono-md tabular-nums">
-                      {p.stock}
-                    </td>
-                    <td className="px-gutter-md py-gutter-md text-right font-mono text-mono-md text-light-on-surface-variant tabular-nums">
-                      {p.min_stock}
-                    </td>
-                    <td className="px-gutter-md py-gutter-md">
-                      <div className="flex items-center gap-1 flex-wrap">
-                        <StatusBadge
-                          label={st.label}
-                          tone={
-                            st.tone === "preorder"
-                              ? "warning"
-                              : st.tone === "tersedia"
-                              ? "success"
-                              : "error"
-                          }
-                        />
-                        {!p.is_active ? (
-                          <StatusBadge label="Nonaktif" tone="neutral" />
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="px-gutter-lg py-gutter-md text-right">
-                      <div className="inline-flex gap-gutter-xs">
-                        <button
-                          type="button"
-                          onClick={() => openStockModal(p)}
-                          className="px-gutter-sm py-1 rounded border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low"
-                        >
-                          Stok
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(p)}
-                          className="px-gutter-sm py-1 rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm hover:bg-gold-brand"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => handleToggleActive(p)}
-                          className="px-gutter-sm py-1 rounded border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container-low"
-                        >
-                          {p.is_active ? "Nonaktifkan" : "Aktifkan"}
-                        </button>
-                      </div>
-                    </td>
+          <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-light-surface-container-low border-b border-light-outline-variant">
+                  <tr>
+                    <th className="px-gutter-lg py-gutter-md font-label text-label-md text-light-on-surface-variant">
+                      Produk
+                    </th>
+                    <th className="px-gutter-md py-gutter-md font-label text-label-md text-light-on-surface-variant">
+                      Kategori
+                    </th>
+                    <th className="px-gutter-md py-gutter-md text-right font-label text-label-md text-light-on-surface-variant">
+                      Harga
+                    </th>
+                    <th className="px-gutter-md py-gutter-md text-right font-label text-label-md text-light-on-surface-variant">
+                      Stok Saat Ini
+                    </th>
+                    <th className="px-gutter-md py-gutter-md text-right font-label text-label-md text-light-on-surface-variant">
+                      Stok Minimum
+                    </th>
+                    <th className="px-gutter-md py-gutter-md font-label text-label-md text-light-on-surface-variant">
+                      Status
+                    </th>
+                    <th className="px-gutter-lg py-gutter-md text-right font-label text-label-md text-light-on-surface-variant">
+                      Aksi
+                    </th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                </thead>
+                <tbody className="divide-y divide-light-outline-variant">
+                  {filtered.map((p) => {
+                    const st = getStockStatus(p);
+                    return (
+                      <tr key={p.id} className={p.is_active ? "" : "opacity-60"}>
+                        <td className="px-gutter-lg py-gutter-md">
+                          <div className="flex items-center gap-gutter-sm">
+                            <img
+                              src={p.image_url || "/images/hero-banner.jpg"}
+                              alt={p.name}
+                              className="w-10 h-10 rounded object-cover border border-light-outline-variant bg-light-surface-container-low shrink-0"
+                            />
+                            <div>
+                              <span className="font-title text-title-sm text-light-on-surface block">
+                                {p.name}
+                              </span>
+                              <span className="font-mono text-mono-md text-light-on-surface-variant">
+                                {p.sku}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">
+                          {p.category}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md text-right font-title text-title-sm tabular-nums">
+                          {formatRupiah(p.price)}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md text-right font-mono text-mono-md tabular-nums">
+                          {p.stock}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md text-right font-mono text-mono-md text-light-on-surface-variant tabular-nums">
+                          {p.min_stock}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md">
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <StatusBadge
+                              label={st.label}
+                              tone={
+                                st.tone === "preorder"
+                                  ? "warning"
+                                  : st.tone === "tersedia"
+                                  ? "success"
+                                  : "error"
+                              }
+                            />
+                            {!p.is_active ? (
+                              <StatusBadge label="Nonaktif" tone="neutral" />
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="px-gutter-lg py-gutter-md text-right">
+                          <div className="inline-flex gap-gutter-xs">
+                            <button
+                              type="button"
+                              onClick={() => openStockModal(p)}
+                              className="px-gutter-sm py-1 rounded border border-light-outline-variant font-label text-label-sm hover:bg-light-surface-container-low"
+                            >
+                              Stok
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(p)}
+                              className="px-gutter-sm py-1 rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm hover:bg-gold-brand"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleToggleActive(p)}
+                              className="px-gutter-sm py-1 rounded border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container-low"
+                            >
+                              {p.is_active ? "Nonaktifkan" : "Aktifkan"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      ) : (
+        <InventoryLogsTable logs={logs} />
+      )}
 
       <StockAdjustModal
         target={stockTarget}
@@ -428,8 +594,10 @@ export function InventoryClient({
         editingId={editingId}
         values={formValues}
         busy={busy}
+        uploading={uploading}
         errMsg={errMsg}
         onChange={(patch) => setFormValues((prev) => ({ ...prev, ...patch }))}
+        onUploadImage={handleUploadImage}
         onClose={() => setProductModalOpen(false)}
         onSubmit={handleSaveProduct}
       />

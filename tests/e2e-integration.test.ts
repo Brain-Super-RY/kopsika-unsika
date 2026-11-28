@@ -79,6 +79,7 @@ describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
 
   let testProductId: string | null = null;
   let secondProductId: string | null = null;
+  let uploadedImagePath: string | null = null;
   const createdOrderIds: string[] = [];
 
   before(async () => {
@@ -153,6 +154,11 @@ describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
         if (pid) {
           await adminClient.from("products").delete().eq("id", pid);
         }
+      }
+      if (uploadedImagePath) {
+        await adminClient.storage
+          .from("product-images")
+          .remove([uploadedImagePath]);
       }
     } finally {
       srv?.kill("SIGKILL");
@@ -536,5 +542,51 @@ describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
         .get("content-disposition")
         ?.includes('filename="laporan-penjualan-kopsika-all-now.csv"')
     );
+  });
+
+  it("validates admin-only product image upload using magic bytes", async () => {
+    const fakeForm = new FormData();
+    fakeForm.append(
+      "file",
+      new Blob(["<svg onload=alert(1)>"], { type: "image/png" }),
+      "evil.png"
+    );
+
+    const kasirUpload = await fetch(`${BASE_URL}/api/admin/products/upload`, {
+      method: "POST",
+      headers: { cookie: kasirCookie },
+      body: fakeForm,
+    });
+    assert.equal(kasirUpload.status, 403);
+
+    const adminSpoof = await fetch(`${BASE_URL}/api/admin/products/upload`, {
+      method: "POST",
+      headers: { cookie: adminCookie },
+      body: fakeForm,
+    });
+    assert.equal(adminSpoof.status, 400);
+
+    // Minimal valid 1x1 transparent PNG
+    const png1x1 = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64"
+    );
+    const validForm = new FormData();
+    validForm.append(
+      "file",
+      new Blob([png1x1], { type: "image/png" }),
+      "test-product.png"
+    );
+
+    const adminValid = await fetch(`${BASE_URL}/api/admin/products/upload`, {
+      method: "POST",
+      headers: { cookie: adminCookie },
+      body: validForm,
+    });
+    assert.equal(adminValid.status, 201);
+    const uploadJson = await adminValid.json();
+    assert.ok(uploadJson.url.includes("/storage/v1/object/public/product-images/"));
+    assert.ok(uploadJson.path.startsWith("products/"));
+    uploadedImagePath = uploadJson.path as string;
   });
 });

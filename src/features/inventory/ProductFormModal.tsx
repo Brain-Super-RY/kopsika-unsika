@@ -13,6 +13,7 @@ export interface ProductFormValues {
   isPreorder: boolean;
   preorderEstimate: string;
   description: string;
+  imageUrl: string;
 }
 
 export function ProductFormModal({
@@ -20,8 +21,10 @@ export function ProductFormModal({
   editingId,
   values,
   busy,
+  uploading,
   errMsg,
   onChange,
+  onUploadImage,
   onClose,
   onSubmit,
 }: {
@@ -29,8 +32,10 @@ export function ProductFormModal({
   editingId: string | null;
   values: ProductFormValues;
   busy: boolean;
+  uploading: boolean;
   errMsg: string | null;
   onChange: (patch: Partial<ProductFormValues>) => void;
+  onUploadImage: (file: File) => void;
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
 }) {
@@ -50,6 +55,49 @@ export function ProductFormModal({
           {editingId ? "Edit Produk" : "Tambah Produk Baru"}
         </h2>
         {errMsg ? <p className="text-body-sm text-light-error">{errMsg}</p> : null}
+
+        <div className="flex items-center gap-gutter-md p-gutter-sm rounded-lg bg-light-surface-container-low border border-light-outline-variant">
+          <img
+            src={values.imageUrl || "/images/hero-banner.jpg"}
+            alt="Preview produk"
+            className="w-16 h-16 rounded-lg object-cover border border-light-outline-variant bg-light-surface-container-lowest shrink-0"
+          />
+          <div className="flex-1 min-w-0 flex flex-col gap-1">
+            <span className="font-label text-label-sm text-light-on-surface">
+              Foto Produk (JPG / PNG / WebP, maks 2 MB)
+            </span>
+            <label className="inline-flex self-start items-center gap-1 px-gutter-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-lowest hover:bg-light-surface-container font-label text-label-sm cursor-pointer">
+              <span className="material-symbols-outlined text-[16px]">
+                upload
+              </span>
+              <span>{uploading ? "Mengunggah..." : "Unggah Foto"}</span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                disabled={uploading || busy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) onUploadImage(f);
+                  e.currentTarget.value = "";
+                }}
+                className="sr-only"
+              />
+            </label>
+          </div>
+        </div>
+
+        <label className="flex flex-col gap-1">
+          <span className="font-label text-label-sm">
+            URL Foto (opsional, otomatis terisi setelah unggah)
+          </span>
+          <input
+            type="text"
+            value={values.imageUrl}
+            onChange={(e) => onChange({ imageUrl: e.target.value })}
+            placeholder="/images/hero-banner.jpg atau https://..."
+            className="rounded-lg border border-light-outline-variant px-gutter-md py-gutter-xs font-mono text-mono-md"
+          />
+        </label>
 
         <div className="grid grid-cols-2 gap-gutter-md">
           <label className="flex flex-col gap-1">
@@ -170,7 +218,7 @@ export function ProductFormModal({
           </button>
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || uploading}
             className="px-gutter-lg py-gutter-xs rounded-lg bg-light-primary text-light-on-primary font-label text-label-md"
           >
             {busy ? "Menyimpan..." : "Simpan Produk"}

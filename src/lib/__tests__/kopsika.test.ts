@@ -6,6 +6,7 @@ import {
   formatRupiah,
   generateSalesCsv,
   getStockStatus,
+  isSafeImageUrl,
   isSafeNextPath,
 } from "../kopsika.ts";
 
@@ -94,5 +95,14 @@ describe("kopsika business logic", () => {
     assert.equal(isSafeNextPath("//evil.example"), false);
     assert.equal(isSafeNextPath("/\\evil.example"), false);
     assert.equal(isSafeNextPath("https://evil.example"), false);
+  });
+
+  it("accepts safe relative or https image URLs and rejects unsafe schemes", () => {
+    assert.equal(isSafeImageUrl(""), true);
+    assert.equal(isSafeImageUrl("/images/buku-tulis.jpg"), true);
+    assert.equal(isSafeImageUrl("https://example.com/foto.png"), true);
+    assert.equal(isSafeImageUrl("javascript:alert(1)"), false);
+    assert.equal(isSafeImageUrl("data:image/svg+xml,<svg/>"), false);
+    assert.equal(isSafeImageUrl("/images/../secret"), false);
   });
 });
