@@ -25,6 +25,7 @@ export interface PaymentGatewayInfo {
   provider: string;
   gateway_ref: string | null;
   invoice_url: string | null;
+  qr_string?: string | null;
   status: string;
 }
 
@@ -101,6 +102,35 @@ export function PaymentClient({
 
   useEffect(() => {
     const supabase = createClient();
+    let redirected = false;
+    const applyOrderUpdate = (nextRow: Partial<PaymentOrder>) => {
+      if (!nextRow?.status) return;
+      setOrder((prev) => ({
+        ...prev,
+        status: nextRow.status ?? prev.status,
+        points_earned:
+          typeof nextRow.points_earned === "number"
+            ? nextRow.points_earned
+            : prev.points_earned,
+      }));
+      if (nextRow.status === "dibayar" && !redirected) {
+        redirected = true;
+        setMsg(
+          `Pembayaran terverifikasi! Anda mendapatkan +${
+            nextRow.points_earned ?? 0
+          } Poin.`
+        );
+        setTimeout(() => {
+          router.push("/pesanan");
+          router.refresh();
+        }, 900);
+      } else if (nextRow.status === "dibatalkan") {
+        setErr(
+          "Batas waktu pembayaran habis. Pesanan dibatalkan dan stok dikembalikan."
+        );
+      }
+    };
+
     const channel = supabase
       .channel(`kopsika-order-payment-${order.id}`)
       .on(
@@ -112,43 +142,55 @@ export function PaymentClient({
           filter: `id=eq.${order.id}`,
         },
         (payload) => {
-          const nextRow = payload.new as Partial<PaymentOrder>;
-          if (!nextRow?.status) return;
-          setOrder((prev) => ({
-            ...prev,
-            status: nextRow.status ?? prev.status,
-            points_earned:
-              typeof nextRow.points_earned === "number"
-                ? nextRow.points_earned
-                : prev.points_earned,
-          }));
-          if (nextRow.status === "dibayar") {
-            setMsg(
-              `Pembayaran terverifikasi! Anda mendapatkan +${
-                nextRow.points_earned ?? 0
-              } Poin.`
-            );
-            setTimeout(() => {
-              router.push("/pesanan");
-              router.refresh();
-            }, 900);
-          } else if (nextRow.status === "dibatalkan") {
-            setErr(
-              "Batas waktu pembayaran habis. Pesanan dibatalkan dan stok dikembalikan."
-            );
-          }
+          applyOrderUpdate(payload.new as Partial<PaymentOrder>);
         }
       )
       .subscribe();
 
+    const syncLatestStatus = async () => {
+      if (order.status !== "menunggu_pembayaran") return;
+      const { data } = await supabase
+        .from("orders")
+        .select("status, points_earned")
+        .eq("id", order.id)
+        .maybeSingle();
+      if (data && data.status !== "menunggu_pembayaran") {
+        applyOrderUpdate(data as Partial<PaymentOrder>);
+      }
+    };
+
+    const pollInterval =
+      order.status === "menunggu_pembayaran"
+        ? setInterval(() => {
+            void syncLatestStatus();
+          }, 4000)
+        : null;
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        void syncLatestStatus();
+      }
+    };
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
     return () => {
+      if (pollInterval) clearInterval(pollInterval);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
       void supabase.removeChannel(channel);
     };
-  }, [order.id, router]);
+  }, [order.id, order.status, router]);
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
-  const qrPayload = `00020101021226610014ID.CO.KOPSIKA.UNSIKA0118ID102008941283952045999530336054${order.total_amount}5802ID62160512${order.order_code}`;
+  const hasNativeXenditQris =
+    initialPayment?.provider === "xendit_qris" &&
+    Boolean(initialPayment.qr_string);
+  const qrPayload =
+    hasNativeXenditQris && initialPayment?.qr_string
+      ? initialPayment.qr_string
+      : `00020101021226610014ID.CO.KOPSIKA.UNSIKA0118ID102008941283952045999530336054${order.total_amount}5802ID62160512${order.order_code}`;
 
   async function handleRefreshStatus() {
     setErr(null);
@@ -218,6 +260,7 @@ export function PaymentClient({
   const meta = ORDER_STATUS_META[order.status];
   const isWaiting = order.status === "menunggu_pembayaran";
   const hasXenditCheckout =
+    !hasNativeXenditQris &&
     initialPayment?.provider === "xendit" &&
     isSafeHttpsUrl(initialPayment.invoice_url);
 
@@ -285,10 +328,16 @@ export function PaymentClient({
             <StatusBadge label={meta.label} tone={meta.tone} />
             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm">
               <span className="material-symbols-outlined text-[14px]">
-                {hasXenditCheckout ? "verified_user" : "science"}
+                {hasNativeXenditQris || hasXenditCheckout
+                  ? "verified_user"
+                  : "science"}
               </span>
               <span>
-                {hasXenditCheckout ? "Xendit Sandbox" : "Simulasi Kampus"}
+                {hasNativeXenditQris
+                  ? "Xendit QRIS"
+                  : hasXenditCheckout
+                  ? "Xendit Sandbox"
+                  : "Simulasi Kampus"}
               </span>
             </span>
           </div>
@@ -327,8 +376,9 @@ export function PaymentClient({
           </div>
 
           <p className="font-body text-body-sm text-light-on-surface-variant max-w-xs">
-            Pindai kode QR di atas menggunakan aplikasi GoPay, OVO, DANA,
-            ShopeePay, atau mobile banking Anda.
+            {hasNativeXenditQris
+              ? "QRIS dinamis resmi dari Xendit — pindai langsung di halaman ini tanpa berpindah situs."
+              : "Pindai kode QR di atas menggunakan aplikasi GoPay, OVO, DANA, ShopeePay, atau mobile banking Anda."}
           </p>
 
           <div className="w-full grid grid-cols-2 gap-gutter-sm pt-gutter-sm">
@@ -355,8 +405,9 @@ export function PaymentClient({
         {isWaiting ? (
           <section className="rounded-md bg-light-surface-container-low border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              Mode Simulasi Kampus: Klik tombol di bawah untuk memicu callback
-              pembayaran secara instan atau tunggu konfirmasi dari kasir gerai.
+              {hasNativeXenditQris
+                ? "Mode Sandbox Xendit: Klik tombol di bawah untuk mensimulasikan pembayaran QRIS langsung ke Xendit dari halaman ini."
+                : "Mode Simulasi Kampus: Klik tombol di bawah untuk memicu callback pembayaran secara instan atau tunggu konfirmasi dari kasir gerai."}
             </p>
             <button
               type="button"
@@ -368,7 +419,11 @@ export function PaymentClient({
                 check_circle
               </span>
               <span>
-                {busy ? "Memverifikasi..." : "Simulasi Konfirmasi Bayar"}
+                {busy
+                  ? "Memverifikasi..."
+                  : hasNativeXenditQris
+                  ? "Simulasi Bayar QRIS (Xendit Sandbox)"
+                  : "Simulasi Konfirmasi Bayar"}
               </span>
             </button>
           </section>

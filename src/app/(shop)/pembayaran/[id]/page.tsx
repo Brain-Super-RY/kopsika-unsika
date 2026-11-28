@@ -62,7 +62,7 @@ export default async function PembayaranPage({
 
   const { data: paymentRow } = await supabase
     .from("payments")
-    .select("provider, gateway_ref, invoice_url, status")
+    .select("provider, gateway_ref, invoice_url, qr_string, status")
     .eq("order_id", id)
     .order("created_at", { ascending: false })
     .limit(1)

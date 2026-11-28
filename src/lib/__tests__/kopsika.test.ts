@@ -152,5 +152,38 @@ describe("kopsika business logic", () => {
       true
     );
     assert.equal(isSafeCheckoutUrl("javascript:alert(1)"), false);
+
+    const qrPaid = parseXenditWebhookPayload({
+      event: "qr.payment",
+      data: {
+        qr_id: "qr_123abc",
+        reference_id: "5f4866ee-703b-4b24-aa56-d495a317ace2",
+        status: "COMPLETED",
+      },
+    });
+    assert.equal(qrPaid.ok, true);
+    if (qrPaid.ok) {
+      assert.equal(qrPaid.status, "paid");
+      assert.equal(qrPaid.gatewayRef, "qr_123abc");
+    }
+
+    const qrExpired = parseXenditWebhookPayload({
+      event: "qr.payment",
+      data: {
+        id: "qr_999",
+        reference_id: "5f4866ee-703b-4b24-aa56-d495a317ace2",
+        status: "EXPIRED",
+      },
+    });
+    assert.equal(qrExpired.ok, true);
+    if (qrExpired.ok) {
+      assert.equal(qrExpired.status, "expired");
+    }
+
+    const qrBadRef = parseXenditWebhookPayload({
+      event: "qr.payment",
+      data: { reference_id: "bad-ref", status: "COMPLETED" },
+    });
+    assert.equal(qrBadRef.ok, false);
   });
 });

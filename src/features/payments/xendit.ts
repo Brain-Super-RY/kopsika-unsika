@@ -2,11 +2,18 @@ import { timingSafeEqual } from "node:crypto";
 import { isValidUuid } from "../../lib/server-validation.ts";
 
 const XENDIT_API_BASE = "https://api.xendit.co";
+const XENDIT_QR_API_VERSION = "2022-07-31";
 
 export interface XenditInvoiceResult {
   id: string;
   invoice_url: string;
   expiry_date?: string;
+}
+
+export interface XenditQrResult {
+  id: string;
+  qr_string: string;
+  expires_at?: string;
 }
 
 export type ParsedXenditWebhook =
@@ -21,6 +28,13 @@ export type ParsedXenditWebhook =
 /** Returns true when XENDIT_SECRET_KEY is configured on the server. */
 export function isXenditConfigured(): boolean {
   return Boolean(process.env.XENDIT_SECRET_KEY?.trim());
+}
+
+/** Returns true when Xendit key is a Sandbox (Test Mode) key. */
+export function isXenditSandboxMode(): boolean {
+  return Boolean(
+    process.env.XENDIT_SECRET_KEY?.trim().startsWith("xnd_development_")
+  );
 }
 
 /** Maps Kopsika online payment channel names to Xendit Invoice payment_methods. */
@@ -53,13 +67,67 @@ export function verifyXenditWebhookToken(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-/** Validates Xendit Invoice webhook body and maps status to Kopsika states. */
+/**
+ * Validates Xendit webhook bodies (both QRIS `qr.payment` and Invoices `v2`)
+ * and maps status to Kopsika states.
+ */
 export function parseXenditWebhookPayload(body: unknown): ParsedXenditWebhook {
   if (!body || typeof body !== "object") {
     return { ok: false, error: "Payload webhook Xendit tidak valid." };
   }
 
   const record = body as Record<string, unknown>;
+
+  // Path 1: Xendit QR Code webhook (`event === "qr.payment"`)
+  if (record.event === "qr.payment" && record.data && typeof record.data === "object") {
+    const dataObj = record.data as Record<string, unknown>;
+    const refId = dataObj.reference_id;
+    if (!isValidUuid(refId)) {
+      return {
+        ok: false,
+        error: "data.reference_id pada webhook QR Xendit harus berupa UUID pesanan.",
+      };
+    }
+
+    const rawQrStatus =
+      typeof dataObj.status === "string"
+        ? dataObj.status.trim().toUpperCase()
+        : "";
+
+    let mappedStatus: "paid" | "expired" | null = null;
+    if (
+      rawQrStatus === "COMPLETED" ||
+      rawQrStatus === "SUCCEEDED" ||
+      rawQrStatus === "PAID"
+    ) {
+      mappedStatus = "paid";
+    } else if (rawQrStatus === "EXPIRED") {
+      mappedStatus = "expired";
+    }
+
+    if (!mappedStatus) {
+      return {
+        ok: false,
+        error: `Status QR Xendit '${rawQrStatus || "-"}' tidak diproses.`,
+      };
+    }
+
+    const qrRef =
+      typeof dataObj.qr_id === "string" && dataObj.qr_id.trim().length > 0
+        ? dataObj.qr_id.trim().slice(0, 120)
+        : typeof dataObj.id === "string" && dataObj.id.trim().length > 0
+        ? dataObj.id.trim().slice(0, 120)
+        : null;
+
+    return {
+      ok: true,
+      orderId: refId,
+      status: mappedStatus,
+      gatewayRef: qrRef,
+    };
+  }
+
+  // Path 2: Xendit Invoice v2 webhook
   const externalId = record.external_id;
   if (!isValidUuid(externalId)) {
     return {
@@ -109,16 +177,19 @@ export function isSafeCheckoutUrl(url: string | null | undefined): boolean {
   }
 }
 
-async function postXenditInvoice(
+async function postXendit(
+  path: string,
   secretKey: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  extraHeaders?: Record<string, string>
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
   const auth = Buffer.from(`${secretKey}:`, "utf8").toString("base64");
-  const res = await fetch(`${XENDIT_API_BASE}/v2/invoices`, {
+  const res = await fetch(`${XENDIT_API_BASE}${path}`, {
     method: "POST",
     headers: {
       Authorization: `Basic ${auth}`,
       "Content-Type": "application/json",
+      ...extraHeaders,
     },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(10_000),
@@ -128,6 +199,95 @@ async function postXenditInvoice(
     unknown
   >;
   return { ok: res.ok, status: res.status, data };
+}
+
+/**
+ * Creates a native Dynamic QRIS code via Xendit QR Codes API (`2022-07-31`)
+ * so the QR code can be rendered directly on Kopsika's own payment page.
+ */
+export async function createXenditQrCode(params: {
+  orderId: string;
+  totalAmount: number;
+  expiresAt?: string | null;
+}): Promise<XenditQrResult> {
+  const secretKey = process.env.XENDIT_SECRET_KEY?.trim();
+  if (!secretKey) {
+    throw new Error("XENDIT_SECRET_KEY belum dikonfigurasi.");
+  }
+
+  const expiryIso =
+    params.expiresAt && !Number.isNaN(new Date(params.expiresAt).getTime())
+      ? new Date(params.expiresAt).toISOString()
+      : new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+  const response = await postXendit(
+    "/qr_codes",
+    secretKey,
+    {
+      reference_id: params.orderId,
+      type: "DYNAMIC",
+      currency: "IDR",
+      amount: params.totalAmount,
+      expires_at: expiryIso,
+    },
+    { "api-version": XENDIT_QR_API_VERSION }
+  );
+
+  if (!response.ok) {
+    const msg =
+      typeof response.data.message === "string"
+        ? response.data.message
+        : `HTTP ${response.status}`;
+    throw new Error(`Xendit create QRIS gagal: ${msg}`);
+  }
+
+  const id = typeof response.data.id === "string" ? response.data.id : "";
+  const qrString =
+    typeof response.data.qr_string === "string"
+      ? response.data.qr_string.trim()
+      : "";
+
+  if (!id || !qrString) {
+    throw new Error("Respons QRIS Xendit tidak memiliki qr_string valid.");
+  }
+
+  return {
+    id,
+    qr_string: qrString,
+    expires_at:
+      typeof response.data.expires_at === "string"
+        ? response.data.expires_at
+        : expiryIso,
+  };
+}
+
+/**
+ * Triggers a Sandbox QRIS payment simulation directly via Xendit API.
+ * Strictly guarded so it can never run against live keys.
+ */
+export async function simulateXenditQrPayment(
+  qrId: string,
+  amount: number
+): Promise<void> {
+  const secretKey = process.env.XENDIT_SECRET_KEY?.trim();
+  if (!secretKey || !isXenditSandboxMode()) {
+    throw new Error("Simulasi QRIS Xendit hanya diizinkan pada mode Sandbox.");
+  }
+
+  const response = await postXendit(
+    `/qr_codes/${encodeURIComponent(qrId)}/payments/simulate`,
+    secretKey,
+    { amount },
+    { "api-version": XENDIT_QR_API_VERSION }
+  );
+
+  if (!response.ok) {
+    const msg =
+      typeof response.data.message === "string"
+        ? response.data.message
+        : `HTTP ${response.status}`;
+    throw new Error(`Xendit simulate QRIS gagal: ${msg}`);
+  }
 }
 
 /**
@@ -166,11 +326,11 @@ export async function createXenditInvoice(params: {
     ? { ...basePayload, payment_methods: mappedMethods }
     : basePayload;
 
-  let response = await postXenditInvoice(secretKey, firstPayload);
+  let response = await postXendit("/v2/invoices", secretKey, firstPayload);
 
   // Retry once without channel restriction if sandbox merchant only enables default invoice methods
   if (!response.ok && response.status === 400 && mappedMethods) {
-    response = await postXenditInvoice(secretKey, basePayload);
+    response = await postXendit("/v2/invoices", secretKey, basePayload);
   }
 
   if (!response.ok) {

@@ -6,7 +6,9 @@ import {
   isAdminClientConfigured,
 } from "@/lib/supabase/admin";
 import {
+  isXenditSandboxMode,
   parseXenditWebhookPayload,
+  simulateXenditQrPayment,
   verifyXenditWebhookToken,
 } from "@/features/payments/xendit";
 import { isConflictMessage, isValidUuid } from "@/lib/server-validation";
@@ -36,10 +38,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Path A: Xendit Server-to-Server Webhook (x-callback-token + external_id)
+  // Path A: Xendit Server-to-Server Webhook (x-callback-token, qr.payment, or external_id)
   const xenditTokenHeader = request.headers.get("x-callback-token");
   const isXenditRequest =
     xenditTokenHeader !== null ||
+    body.event === "qr.payment" ||
     ("external_id" in body && !("order_id" in body));
 
   if (isXenditRequest) {
@@ -136,6 +139,44 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(
           { error: "Verifikasi webhook pembayaran diperlukan." },
           { status: 403 }
+        );
+      }
+    }
+
+    if (isXenditSandboxMode() && isAdminClientConfigured()) {
+      try {
+        const admin = createAdminClient();
+        const [{ data: orderRow }, { data: payRow }] = await Promise.all([
+          admin
+            .from("orders")
+            .select("total_amount, status")
+            .eq("id", orderId)
+            .maybeSingle(),
+          admin
+            .from("payments")
+            .select("provider, gateway_ref, status")
+            .eq("order_id", orderId)
+            .eq("status", "pending")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        ]);
+
+        if (
+          orderRow?.status === "menunggu_pembayaran" &&
+          payRow?.provider === "xendit_qris" &&
+          typeof payRow.gateway_ref === "string" &&
+          payRow.gateway_ref.startsWith("qr_")
+        ) {
+          await simulateXenditQrPayment(
+            payRow.gateway_ref,
+            Number(orderRow.total_amount)
+          );
+        }
+      } catch (simErr) {
+        console.warn(
+          "[payments/callback] Simulasi QRIS Xendit dilewati:",
+          simErr instanceof Error ? simErr.message : simErr
         );
       }
     }
