@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import {
   ONLINE_PAYMENT_OPTIONS,
   type PaymentMethod,
@@ -32,17 +33,26 @@ export function CartCheckoutClient({
   const reconciledRef = useRef(false);
 
   useEffect(() => {
-    if (!hydrated || !isAuthenticated || !latestProducts || reconciledRef.current) {
+    if (
+      !hydrated ||
+      !isAuthenticated ||
+      !latestProducts ||
+      reconciledRef.current
+    ) {
       return;
     }
     reconciledRef.current = true;
     reconcileWithProducts(latestProducts);
   }, [hydrated, isAuthenticated, latestProducts, reconcileWithProducts]);
+
   const [paymentMethod, setPaymentMethod] =
     useState<Exclude<PaymentMethod, "Tunai">>("QRIS");
   const [pickupNote, setPickupNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [stockConflict, setStockConflict] = useState(false);
+  const [refreshingCart, setRefreshingCart] = useState(false);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const submittingRef = useRef(false);
   const idemRef = useRef<{ sig: string; key: string } | null>(null);
 
@@ -50,17 +60,45 @@ export function CartCheckoutClient({
   const cartSignature = useMemo(
     () =>
       JSON.stringify({
-        items: items.map((i) => [i.productId, i.quantity, i.variantLabel ?? ""]),
+        items: items.map((i) => [
+          i.productId,
+          i.quantity,
+          i.variantLabel ?? "",
+        ]),
         paymentMethod,
         pickupNote: pickupNote.trim(),
       }),
     [items, paymentMethod, pickupNote]
   );
 
+  async function handleRefreshCartStock() {
+    setRefreshingCart(true);
+    try {
+      const supabase = createClient();
+      const { data: fresh } = await supabase
+        .from("products")
+        .select("id, sku, name, price, image_url, is_preorder, stock, is_active")
+        .eq("is_active", true);
+      if (fresh) {
+        reconcileWithProducts(fresh as ReconcilableProduct[]);
+      }
+      setErrorMsg(null);
+      setStockConflict(false);
+      setNoticeMsg(
+        "Stok dan isi keranjang Anda telah diperbarui sesuai ketersediaan terbaru."
+      );
+      router.refresh();
+    } finally {
+      setRefreshingCart(false);
+    }
+  }
+
   async function handleCheckout() {
     if (items.length === 0 || submittingRef.current) return;
     submittingRef.current = true;
     setErrorMsg(null);
+    setNoticeMsg(null);
+    setStockConflict(false);
     setSubmitting(true);
     try {
       if (!idemRef.current || idemRef.current.sig !== cartSignature) {
@@ -94,9 +132,10 @@ export function CartCheckoutClient({
       const data = await res.json();
       if (!res.ok || !data?.order_id) {
         idemRef.current = null;
+        setStockConflict(res.status === 409);
         setErrorMsg(
           data?.error ||
-            "Gagal membuat pesanan. Silakan periksa stok produk."
+            "Mohon maaf, pesanan belum dapat diproses saat ini. Silakan periksa kembali ketersediaan stok produk Anda."
         );
         return;
       }
@@ -105,7 +144,10 @@ export function CartCheckoutClient({
       clearCart();
       router.push(`/pembayaran/${data.order_id}`);
     } catch {
-      setErrorMsg("Gangguan jaringan. Silakan tekan Bayar Sekarang lagi.");
+      setStockConflict(false);
+      setErrorMsg(
+        "Mohon maaf, koneksi sedang terganggu. Silakan tekan Bayar Sekarang kembali beberapa saat lagi."
+      );
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -121,7 +163,9 @@ export function CartCheckoutClient({
           aria-label="Kembali"
           className="w-10 h-10 rounded-full bg-light-surface-container-lowest border border-light-outline-variant flex items-center justify-center text-light-on-surface"
         >
-          <span className="material-symbols-outlined text-[20px]">arrow_back</span>
+          <span className="material-symbols-outlined text-[20px]">
+            arrow_back
+          </span>
         </button>
         <h1 className="font-headline text-headline-sm text-light-on-surface">
           Keranjang &amp; Checkout
@@ -134,33 +178,67 @@ export function CartCheckoutClient({
             Memuat keranjang...
           </p>
         ) : items.length === 0 ? (
-          <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
-            <span className="material-symbols-outlined text-[48px] text-light-outline">
-              shopping_bag
-            </span>
-            <div>
-              <h2 className="font-title text-title-md text-light-on-surface">
-                Keranjang Belanja Kosong
-              </h2>
-              <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
-                Yuk pilih kebutuhan kuliah atau merchandise UNSIKA di katalog.
-              </p>
-            </div>
-            <Link
-              href="/katalog"
-              className="px-gutter-lg py-gutter-sm rounded-lg bg-light-primary text-light-on-primary font-label text-label-lg"
-            >
-              Jelajahi Katalog
-            </Link>
-          </section>
+          <>
+            {noticeMsg ? (
+              <div className="rounded-lg bg-warning-container text-on-warning-container border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-sm">
+                {noticeMsg}
+              </div>
+            ) : null}
+            <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
+              <span className="material-symbols-outlined text-[48px] text-light-outline">
+                shopping_bag
+              </span>
+              <div>
+                <h2 className="font-title text-title-md text-light-on-surface">
+                  Keranjang Belanja Kosong
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                  Yuk pilih kebutuhan kuliah atau merchandise UNSIKA di katalog.
+                </p>
+              </div>
+              <Link
+                href="/katalog"
+                className="px-gutter-lg py-gutter-sm rounded-lg bg-light-primary text-light-on-primary font-label text-label-lg"
+              >
+                Jelajahi Katalog
+              </Link>
+            </section>
+          </>
         ) : (
           <>
+            {noticeMsg ? (
+              <div className="rounded-lg bg-warning-container text-on-warning-container border border-light-outline-variant px-gutter-md py-gutter-sm font-body text-body-sm">
+                {noticeMsg}
+              </div>
+            ) : null}
+
             {errorMsg ? (
               <div
                 role="alert"
-                className="rounded-lg bg-light-error-container text-light-on-error-container px-gutter-md py-gutter-sm font-body text-body-sm"
+                className="rounded-lg bg-light-error-container text-light-on-error-container border border-light-error/30 px-gutter-md py-gutter-md flex flex-col gap-gutter-sm"
               >
-                {errorMsg}
+                <div className="flex items-start gap-gutter-sm">
+                  <span className="material-symbols-outlined text-[20px] shrink-0 mt-0.5">
+                    info
+                  </span>
+                  <p className="font-body text-body-sm leading-relaxed">
+                    {errorMsg}
+                  </p>
+                </div>
+                {stockConflict ? (
+                  <div className="pl-7">
+                    <button
+                      type="button"
+                      disabled={refreshingCart}
+                      onClick={handleRefreshCartStock}
+                      className="px-gutter-md py-1.5 rounded-lg bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-sm hover:bg-light-secondary-container disabled:opacity-60"
+                    >
+                      {refreshingCart
+                        ? "Memperbarui stok..."
+                        : "Perbarui Stok Keranjang"}
+                    </button>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

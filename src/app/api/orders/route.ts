@@ -10,6 +10,7 @@ import {
   isXenditConfigured,
 } from "@/features/payments/xendit";
 import {
+  formatPoliteCheckoutError,
   isConflictMessage,
   validateOrderItems,
 } from "@/lib/server-validation";
@@ -121,11 +122,12 @@ export async function POST(request: NextRequest) {
   });
 
   if (error || !data?.order_id) {
-    const msg =
+    const rawMsg =
       error?.message || "Gagal membuat pesanan. Silakan periksa stok produk.";
+    const isConflict = isConflictMessage(rawMsg);
     return NextResponse.json(
-      { error: msg },
-      { status: isConflictMessage(msg) ? 409 : 400 }
+      { error: formatPoliteCheckoutError(rawMsg) },
+      { status: isConflict ? 409 : 400 }
     );
   }
 

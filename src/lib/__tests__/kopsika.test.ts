@@ -23,6 +23,7 @@ import {
 } from "../../features/pos/offlineQueue.ts";
 import { generateOrderReceiptPdf, generateSalesPdf } from "../pdfReport.ts";
 import {
+  formatPoliteCheckoutError,
   validateMembershipRequestInput,
   validateProfileUpdate,
 } from "../server-validation.ts";
@@ -431,5 +432,29 @@ describe("kopsika business logic", () => {
         note: "Daftar anggota",
       },
     });
+  });
+
+  it("formats checkout stock & concurrency errors into polite professional Indonesian copy", () => {
+    const outOfStock = formatPoliteCheckoutError(
+      "Stok Jaket Almamater UNSIKA tidak mencukupi (tersisa 0)."
+    );
+    assert.ok(outOfStock.startsWith("Mohon maaf, "));
+    assert.ok(outOfStock.includes("telah habis"));
+
+    const lowStock = formatPoliteCheckoutError(
+      "Stok Buku Tulis A5 tidak mencukupi (tersisa 2)."
+    );
+    assert.ok(lowStock.startsWith("Mohon maaf, "));
+    assert.ok(lowStock.includes("tinggal 2 unit"));
+
+    const inactive = formatPoliteCheckoutError(
+      "Produk tidak ditemukan atau tidak aktif."
+    );
+    assert.ok(inactive.includes("sudah tidak tersedia di katalog"));
+
+    const contention = formatPoliteCheckoutError(
+      "deadlock detected while waiting for ShareLock"
+    );
+    assert.ok(contention.includes("banyak pesanan secara bersamaan"));
   });
 });

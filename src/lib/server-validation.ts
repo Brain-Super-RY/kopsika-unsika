@@ -57,8 +57,37 @@ export function validateOrderItems(
 }
 
 export function isConflictMessage(message: string): boolean {
-  return /CONFLICT_STALE_STOCK|tidak mencukupi|sudah dibatalkan|telah habis|dikembalikan ke tahap sebelumnya|duplicate key|menunggu pembayaran|menunggu verifikasi|sudah diproses|sudah memiliki status/i.test(
+  return /CONFLICT_STALE_STOCK|tidak mencukupi|sudah dibatalkan|telah habis|tinggal \d+ unit|tidak tersedia di katalog|banyak pesanan|dikembalikan ke tahap sebelumnya|duplicate key|menunggu pembayaran|menunggu verifikasi|sudah diproses|sudah memiliki status|deadlock|could not serialize|lock timeout/i.test(
     message
+  );
+}
+
+/** Formats raw Postgres/RPC checkout errors into polite, clear Indonesian copy for buyers. */
+export function formatPoliteCheckoutError(rawMessage: string): string {
+  const clean = rawMessage.trim();
+  const stockMatch = clean.match(
+    /^Stok (.+) tidak mencukupi \(tersisa (\d+)\)\.?$/i
+  );
+  if (stockMatch) {
+    const productName = stockMatch[1].trim();
+    const remaining = Number(stockMatch[2]);
+    if (remaining <= 0) {
+      return `Mohon maaf, stok ${productName} saat ini telah habis karena baru saja dipesan oleh pembeli lain. Silakan hapus produk ini dari keranjang atau pilih produk lain di katalog.`;
+    }
+    return `Mohon maaf, stok ${productName} yang tersedia saat ini tinggal ${remaining} unit. Silakan sesuaikan jumlah pesanan di keranjang Anda terlebih dahulu.`;
+  }
+
+  if (/tidak ditemukan atau (?:sudah )?tidak aktif/i.test(clean)) {
+    return "Mohon maaf, salah satu produk di keranjang Anda saat ini sudah tidak tersedia di katalog. Silakan perbarui isi keranjang Anda.";
+  }
+
+  if (/deadlock|could not serialize|lock timeout|CONFLICT_STALE_STOCK/i.test(clean)) {
+    return "Mohon maaf, sistem sedang memproses banyak pesanan secara bersamaan. Silakan coba tekan Bayar Sekarang beberapa saat lagi.";
+  }
+
+  return (
+    clean ||
+    "Mohon maaf, pesanan belum dapat diproses saat ini. Silakan periksa kembali keranjang Anda."
   );
 }
 
