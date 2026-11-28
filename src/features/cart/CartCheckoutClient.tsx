@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,13 +10,34 @@ import {
 import { formatRupiah } from "@/lib/utils";
 import { MobileShell } from "@/components/layout/MobileShell";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { useCart } from "./CartContext";
+import { type ReconcilableProduct, useCart } from "./CartContext";
 import { CartItemCard } from "./CartItemCard";
 
-export function CartCheckoutClient() {
+export function CartCheckoutClient({
+  latestProducts,
+}: {
+  latestProducts?: ReconcilableProduct[];
+} = {}) {
   const router = useRouter();
-  const { items, subtotal, hydrated, updateQty, removeItem, clearCart } =
-    useCart();
+  const {
+    items,
+    subtotal,
+    hydrated,
+    isAuthenticated,
+    updateQty,
+    removeItem,
+    clearCart,
+    reconcileWithProducts,
+  } = useCart();
+  const reconciledRef = useRef(false);
+
+  useEffect(() => {
+    if (!hydrated || !isAuthenticated || !latestProducts || reconciledRef.current) {
+      return;
+    }
+    reconciledRef.current = true;
+    reconcileWithProducts(latestProducts);
+  }, [hydrated, isAuthenticated, latestProducts, reconcileWithProducts]);
   const [paymentMethod, setPaymentMethod] =
     useState<Exclude<PaymentMethod, "Tunai">>("QRIS");
   const [pickupNote, setPickupNote] = useState("");

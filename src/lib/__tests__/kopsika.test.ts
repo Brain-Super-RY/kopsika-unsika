@@ -22,6 +22,7 @@ import {
   removeQueuedPosOrder,
 } from "../../features/pos/offlineQueue.ts";
 import { generateSalesPdf } from "../pdfReport.ts";
+import { reconcileCartItems } from "../../features/cart/cartStorage.ts";
 
 describe("kopsika business logic", () => {
   it("formats Rupiah without spaces and with dot thousands separators", () => {
@@ -269,5 +270,81 @@ describe("kopsika business logic", () => {
     assert.ok(text.includes("/Count 2"));
     assert.ok(text.includes("Siti \\(A\\) \\\\ VIP"));
     assert.ok(text.includes("Halaman 2 / 2"));
+  });
+
+  it("reconciles cart items against fresh products (drops inactive/out-of-stock, refreshes price, clamps qty)", () => {
+    const staleCart = [
+      {
+        productId: "p-active",
+        sku: "SKU-1",
+        name: "Produk Lama",
+        price: 10000,
+        imageUrl: null,
+        isPreorder: false,
+        stock: 10,
+        quantity: 8,
+      },
+      {
+        productId: "p-inactive",
+        sku: "SKU-2",
+        name: "Produk Nonaktif",
+        price: 15000,
+        imageUrl: null,
+        isPreorder: false,
+        stock: 5,
+        quantity: 2,
+      },
+      {
+        productId: "p-preorder",
+        sku: "SKU-3",
+        name: "Jaket PO",
+        price: 150000,
+        imageUrl: null,
+        isPreorder: true,
+        stock: 0,
+        quantity: 2,
+      },
+    ];
+
+    const liveProducts = [
+      {
+        id: "p-active",
+        sku: "SKU-1",
+        name: "Produk Baru",
+        price: 12000,
+        image_url: "/images/new.jpg",
+        is_preorder: false,
+        stock: 3,
+        is_active: true,
+      },
+      {
+        id: "p-inactive",
+        sku: "SKU-2",
+        name: "Produk Nonaktif",
+        price: 15000,
+        image_url: null,
+        is_preorder: false,
+        stock: 5,
+        is_active: false,
+      },
+      {
+        id: "p-preorder",
+        sku: "SKU-3",
+        name: "Jaket PO",
+        price: 165000,
+        image_url: "/images/jaket.jpg",
+        is_preorder: true,
+        stock: 0,
+        is_active: true,
+      },
+    ];
+
+    const reconciled = reconcileCartItems(staleCart, liveProducts);
+    assert.equal(reconciled.length, 2);
+    assert.equal(reconciled[0].name, "Produk Baru");
+    assert.equal(reconciled[0].price, 12000);
+    assert.equal(reconciled[0].quantity, 3);
+    assert.equal(reconciled[1].price, 165000);
+    assert.equal(reconciled[1].quantity, 2);
   });
 });

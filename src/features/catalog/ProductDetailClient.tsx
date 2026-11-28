@@ -1,20 +1,74 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import { APPAREL_SIZES, type Product } from "@/lib/constants";
 import { calculatePoints, formatRupiah, getStockStatus } from "@/lib/utils";
 import { CartNavButton, MobileShell } from "@/components/layout/MobileShell";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { useCart } from "@/features/cart/CartContext";
 
-export function ProductDetailClient({ product }: { product: Product }) {
+export function ProductDetailClient({
+  product: initialProduct,
+}: {
+  product: Product;
+}) {
   const router = useRouter();
-  const { addItem } = useCart();
+  const { addItem, isAuthenticated, authResolved } = useCart();
+  const [product, setProduct] = useState<Product>(initialProduct);
   const [qty, setQty] = useState(1);
   const needsSize = product.slug.includes("jaket");
   const [variant, setVariant] = useState(needsSize ? "Ukuran L" : "");
   const [addedToast, setAddedToast] = useState(false);
+
+  const refreshProduct = useCallback(async () => {
+    const supabase = createClient();
+    const { data } = await supabase
+      .from("products")
+      .select("*")
+      .eq("id", initialProduct.id)
+      .maybeSingle();
+    if (data) {
+      setProduct(data as Product);
+    }
+  }, [initialProduct.id]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`kopsika-product-${initialProduct.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "products",
+          filter: `id=eq.${initialProduct.id}`,
+        },
+        (payload) => {
+          const updated = payload.new as Product | null;
+          if (updated?.id) setProduct(updated);
+        }
+      )
+      .subscribe();
+
+    const onRefresh = () => {
+      if (document.visibilityState === "visible") {
+        void refreshProduct();
+      }
+    };
+    window.addEventListener("focus", onRefresh);
+    window.addEventListener("pageshow", onRefresh);
+    document.addEventListener("visibilitychange", onRefresh);
+
+    return () => {
+      window.removeEventListener("focus", onRefresh);
+      window.removeEventListener("pageshow", onRefresh);
+      document.removeEventListener("visibilitychange", onRefresh);
+      void supabase.removeChannel(channel);
+    };
+  }, [initialProduct.id, refreshProduct]);
 
   const stockInfo = getStockStatus(product);
   const maxQty = product.is_preorder ? 99 : Math.max(1, product.stock);
@@ -39,6 +93,10 @@ export function ProductDetailClient({ product }: { product: Product }) {
 
   function handleAddOnly() {
     if (outOfStock) return;
+    if (authResolved && !isAuthenticated) {
+      router.push(`/login?next=${encodeURIComponent(`/produk/${product.id}`)}`);
+      return;
+    }
     addCurrentToCart();
     setAddedToast(true);
     setTimeout(() => setAddedToast(false), 1600);
@@ -46,6 +104,10 @@ export function ProductDetailClient({ product }: { product: Product }) {
 
   function handleBuyNow() {
     if (outOfStock) return;
+    if (authResolved && !isAuthenticated) {
+      router.push(`/login?next=${encodeURIComponent(`/produk/${product.id}`)}`);
+      return;
+    }
     addCurrentToCart();
     router.push("/keranjang");
   }

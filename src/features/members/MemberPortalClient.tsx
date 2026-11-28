@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { clearAllClientCartData } from "@/features/cart/cartStorage";
 import {
   ORDER_STATUS_META,
   type OrderStatus,
@@ -44,6 +45,7 @@ export function MemberPortalClient({
   const initials = getInitials(profile.full_name, "KP");
 
   async function handleLogout() {
+    clearAllClientCartData();
     const supabase = createClient();
     await supabase.auth.signOut();
     window.location.assign("/login");

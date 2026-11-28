@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 import {
   PRODUCT_CATEGORIES,
   type Product,
@@ -13,16 +15,71 @@ import { useCart } from "@/features/cart/CartContext";
 import { ProductCard } from "./ProductCard";
 
 export function CatalogView({
-  products,
+  products: initialProducts,
   mode,
 }: {
   products: Product[];
   mode: "beranda" | "katalog";
 }) {
-  const { addItem } = useCart();
+  const router = useRouter();
+  const { addItem, isAuthenticated, authResolved } = useCart();
+  const [products, setProducts] = useState<Product[]>(initialProducts);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<"Semua" | ProductCategory>("Semua");
   const [addedId, setAddedId] = useState<string | null>(null);
+
+  const fetchFreshProducts = useCallback(async () => {
+    const supabase = createClient();
+    let query = supabase
+      .from("products")
+      .select("*")
+      .eq("is_active", true);
+
+    if (mode === "beranda") {
+      query = query
+        .order("is_preorder", { ascending: false })
+        .order("created_at", { ascending: true });
+    } else {
+      query = query
+        .order("category", { ascending: true })
+        .order("name", { ascending: true });
+    }
+
+    const { data } = await query;
+    if (data) {
+      setProducts(data as Product[]);
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`kopsika-catalog-${mode}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "products" },
+        () => {
+          void fetchFreshProducts();
+        }
+      )
+      .subscribe();
+
+    const handleRefresh = () => {
+      if (document.visibilityState === "visible") {
+        void fetchFreshProducts();
+      }
+    };
+    window.addEventListener("focus", handleRefresh);
+    window.addEventListener("pageshow", handleRefresh);
+    document.addEventListener("visibilitychange", handleRefresh);
+
+    return () => {
+      window.removeEventListener("focus", handleRefresh);
+      window.removeEventListener("pageshow", handleRefresh);
+      document.removeEventListener("visibilitychange", handleRefresh);
+      void supabase.removeChannel(channel);
+    };
+  }, [mode, fetchFreshProducts]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -38,6 +95,11 @@ export function CatalogView({
   }, [products, search, category]);
 
   function handleAdd(p: Product) {
+    if (authResolved && !isAuthenticated) {
+      const target = mode === "katalog" ? "/katalog" : "/";
+      router.push(`/login?next=${encodeURIComponent(target)}`);
+      return;
+    }
     addItem(
       {
         productId: p.id,

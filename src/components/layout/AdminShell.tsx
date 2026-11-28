@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { clearAllClientCartData } from "@/features/cart/cartStorage";
 import { getInitials } from "@/lib/utils";
 import { KopsikaLogo } from "@/components/ui/KopsikaLogo";
 
@@ -70,6 +71,7 @@ export function AdminShell({
   const initials = getInitials(adminName, "AD");
 
   async function handleLogout() {
+    clearAllClientCartData();
     const supabase = createClient();
     await supabase.auth.signOut();
     window.location.assign("/login");
