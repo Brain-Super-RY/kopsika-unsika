@@ -52,7 +52,7 @@ export default async function PesananPage() {
   const { data } = await supabase
     .from("orders")
     .select(
-      "id, order_code, status, payment_method, total_amount, pickup_note, paid_at, created_at, order_items(id, product_name, quantity)"
+      "id, order_code, status, payment_method, total_amount, pickup_note, paid_at, created_at, order_items(id, product_name, variant_label, quantity, unit_price, subtotal)"
     )
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });

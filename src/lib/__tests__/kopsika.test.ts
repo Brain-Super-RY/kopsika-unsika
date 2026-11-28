@@ -21,7 +21,11 @@ import {
   markQueuedPosOrderFailed,
   removeQueuedPosOrder,
 } from "../../features/pos/offlineQueue.ts";
-import { generateSalesPdf } from "../pdfReport.ts";
+import { generateOrderReceiptPdf, generateSalesPdf } from "../pdfReport.ts";
+import {
+  validateMembershipRequestInput,
+  validateProfileUpdate,
+} from "../server-validation.ts";
 import { reconcileCartItems } from "../../features/cart/cartStorage.ts";
 
 describe("kopsika business logic", () => {
@@ -346,5 +350,86 @@ describe("kopsika business logic", () => {
     assert.equal(reconciled[0].quantity, 3);
     assert.equal(reconciled[1].price, 165000);
     assert.equal(reconciled[1].quantity, 2);
+  });
+
+  it("generates single-page A4 %PDF-1.4 order receipt with itemized summary", () => {
+    const bytes = generateOrderReceiptPdf({
+      orderCode: "KPS-261128-999",
+      createdAt: "28 Nov 2026 19.00 WIB",
+      paidAt: "28 Nov 2026 19.05 WIB",
+      statusLabel: "Dibayar",
+      paymentMethod: "QRIS",
+      channelLabel: "Toko Daring",
+      customerName: "Rina (FT)",
+      memberCode: "ANG-UNSIKA-0501",
+      pickupNote: "Ambil jam 13.00",
+      subtotal: 50000,
+      totalAmount: 50000,
+      pointsEarned: 5,
+      items: [
+        {
+          productName: "Buku Tulis A5 & Pena Gel",
+          variantLabel: null,
+          quantity: 2,
+          unitPrice: 25000,
+          subtotal: 50000,
+        },
+      ],
+    });
+
+    const text = Buffer.from(bytes).toString("latin1");
+    assert.ok(text.startsWith("%PDF-1.4\n"));
+    assert.ok(text.trimEnd().endsWith("%%EOF"));
+    assert.ok(text.includes("BUKTI PESANAN KOPSIKA UNSIKA"));
+    assert.ok(text.includes("KPS-261128-999"));
+    assert.ok(text.includes("Rina \\(FT\\)"));
+    assert.ok(text.includes("Poin Diperoleh : +5 Poin"));
+  });
+
+  it("validates profile update and membership request payloads", () => {
+    const badProfile = validateProfileUpdate({
+      full_name: "A",
+      phone: "0812-abc",
+    });
+    assert.equal(badProfile.ok, false);
+
+    const badPhone = validateProfileUpdate({
+      full_name: "Rina Kampus",
+      phone: "0812abc",
+    });
+    assert.equal(badPhone.ok, false);
+
+    const goodProfile = validateProfileUpdate({
+      full_name: "  Rina Kampus  ",
+      nim: " 2310631170001 ",
+      phone: " +62 812-3456-7890 ",
+    });
+    assert.deepEqual(goodProfile, {
+      ok: true,
+      data: {
+        full_name: "Rina Kampus",
+        nim: "2310631170001",
+        phone: "+62 812-3456-7890",
+      },
+    });
+
+    const badReq = validateMembershipRequestInput({ nim: "12" });
+    assert.equal(badReq.ok, false);
+
+    const goodReq = validateMembershipRequestInput({
+      nim: "2310631170001",
+      phone: "081234567890",
+      faculty: "Ilmu Komputer",
+      note: "Daftar anggota",
+    });
+    assert.deepEqual(goodReq, {
+      ok: true,
+      data: {
+        nim: "2310631170001",
+        phone: "081234567890",
+        faculty: "Ilmu Komputer",
+        note: "Daftar anggota",
+      },
+    });
   });
 });

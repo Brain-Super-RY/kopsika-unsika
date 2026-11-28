@@ -35,11 +35,32 @@ export interface Profile {
   id: string;
   full_name: string;
   nim: string | null;
+  phone?: string | null;
   member_code: string;
   role: UserRole;
   points_balance: number;
   is_active: boolean;
   created_at: string;
+}
+
+export type MembershipRequestStatus = "pending" | "approved" | "rejected";
+
+export interface MembershipRequest {
+  id: string;
+  user_id: string;
+  full_name: string;
+  nim: string;
+  phone: string | null;
+  faculty: string | null;
+  note: string | null;
+  status: MembershipRequestStatus;
+  admin_note: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export function isDemoLoginEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN !== "false";
 }
 
 export interface ShuInputMember {

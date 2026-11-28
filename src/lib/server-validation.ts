@@ -57,9 +57,136 @@ export function validateOrderItems(
 }
 
 export function isConflictMessage(message: string): boolean {
-  return /CONFLICT_STALE_STOCK|tidak mencukupi|sudah dibatalkan|telah habis|dikembalikan ke tahap sebelumnya|duplicate key/i.test(
+  return /CONFLICT_STALE_STOCK|tidak mencukupi|sudah dibatalkan|telah habis|dikembalikan ke tahap sebelumnya|duplicate key|menunggu pembayaran|menunggu verifikasi|sudah diproses|sudah memiliki status/i.test(
     message
   );
+}
+
+export interface ValidatedProfileUpdate {
+  full_name: string;
+  nim: string | null;
+  phone: string | null;
+}
+
+export function validateProfileUpdate(
+  raw: unknown
+): { ok: true; data: ValidatedProfileUpdate } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object") {
+    return { ok: false, error: "Payload profil tidak valid." };
+  }
+  const obj = raw as Record<string, unknown>;
+  const fullName =
+    typeof obj.full_name === "string" ? obj.full_name.trim() : "";
+  if (fullName.length < 2 || fullName.length > 100) {
+    return { ok: false, error: "Nama lengkap wajib diisi (2–100 karakter)." };
+  }
+
+  let nim: string | null = null;
+  if (obj.nim !== undefined && obj.nim !== null) {
+    if (typeof obj.nim !== "string") {
+      return { ok: false, error: "Format NIM / NIDN tidak valid." };
+    }
+    const trimmed = obj.nim.trim();
+    if (trimmed.length > 30) {
+      return { ok: false, error: "NIM / NIDN maksimal 30 karakter." };
+    }
+    if (trimmed && !/^[A-Za-z0-9.\-\s]+$/.test(trimmed)) {
+      return {
+        ok: false,
+        error: "NIM / NIDN hanya boleh berisi huruf, angka, titik, atau tanda hubung.",
+      };
+    }
+    nim = trimmed || null;
+  }
+
+  let phone: string | null = null;
+  if (obj.phone !== undefined && obj.phone !== null) {
+    if (typeof obj.phone !== "string") {
+      return { ok: false, error: "Format nomor HP tidak valid." };
+    }
+    const trimmed = obj.phone.trim();
+    if (trimmed.length > 25) {
+      return { ok: false, error: "Nomor HP maksimal 25 karakter." };
+    }
+    if (trimmed && !/^[0-9+\-\s()]+$/.test(trimmed)) {
+      return {
+        ok: false,
+        error: "Nomor HP hanya boleh berisi angka, spasi, atau simbol + - ( ).",
+      };
+    }
+    phone = trimmed || null;
+  }
+
+  return { ok: true, data: { full_name: fullName, nim, phone } };
+}
+
+export interface ValidatedMembershipRequestInput {
+  nim: string;
+  phone: string | null;
+  faculty: string | null;
+  note: string | null;
+}
+
+export function validateMembershipRequestInput(
+  raw: unknown
+):
+  | { ok: true; data: ValidatedMembershipRequestInput }
+  | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object") {
+    return { ok: false, error: "Payload pengajuan tidak valid." };
+  }
+  const obj = raw as Record<string, unknown>;
+  const nim = typeof obj.nim === "string" ? obj.nim.trim() : "";
+  if (nim.length < 5 || nim.length > 30) {
+    return { ok: false, error: "NIM / NIDN wajib diisi (5–30 karakter)." };
+  }
+  if (!/^[A-Za-z0-9.\-\s]+$/.test(nim)) {
+    return {
+      ok: false,
+      error: "NIM / NIDN hanya boleh berisi huruf, angka, titik, atau tanda hubung.",
+    };
+  }
+
+  let phone: string | null = null;
+  if (obj.phone !== undefined && obj.phone !== null) {
+    if (typeof obj.phone !== "string") {
+      return { ok: false, error: "Format nomor HP tidak valid." };
+    }
+    const trimmed = obj.phone.trim();
+    if (trimmed.length > 25) {
+      return { ok: false, error: "Nomor HP maksimal 25 karakter." };
+    }
+    if (trimmed && !/^[0-9+\-\s()]+$/.test(trimmed)) {
+      return { ok: false, error: "Nomor HP tidak valid." };
+    }
+    phone = trimmed || null;
+  }
+
+  let faculty: string | null = null;
+  if (obj.faculty !== undefined && obj.faculty !== null) {
+    if (typeof obj.faculty !== "string") {
+      return { ok: false, error: "Format fakultas tidak valid." };
+    }
+    const trimmed = obj.faculty.trim();
+    if (trimmed.length > 100) {
+      return { ok: false, error: "Fakultas / Prodi maksimal 100 karakter." };
+    }
+    faculty = trimmed || null;
+  }
+
+  let note: string | null = null;
+  if (obj.note !== undefined && obj.note !== null) {
+    if (typeof obj.note !== "string") {
+      return { ok: false, error: "Format catatan tidak valid." };
+    }
+    const trimmed = obj.note.trim();
+    if (trimmed.length > 300) {
+      return { ok: false, error: "Catatan pengajuan maksimal 300 karakter." };
+    }
+    note = trimmed || null;
+  }
+
+  return { ok: true, data: { nim, phone, faculty, note } };
 }
 
 export function detectImageMime(

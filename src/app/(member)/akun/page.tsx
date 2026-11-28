@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import type { OrderStatus, Profile } from "@/lib/constants";
+import type { MembershipRequest, OrderStatus, Profile } from "@/lib/constants";
 import { MobileShell } from "@/components/layout/MobileShell";
 import { MemberPortalClient } from "@/features/members/MemberPortalClient";
 
@@ -47,27 +47,39 @@ export default async function AkunPage() {
     );
   }
 
-  const [{ data: profile }, { data: orders }, { data: points }, { data: shu }] =
-    await Promise.all([
-      supabase.from("profiles").select("*").eq("id", user.id).single(),
-      supabase
-        .from("orders")
-        .select("id, order_code, total_amount, status, points_earned, created_at")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(15),
-      supabase
-        .from("point_ledger")
-        .select("id, points, description, created_at")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(20),
-      supabase
-        .from("shu_distributions")
-        .select("fiscal_year, shu_amount")
-        .eq("user_id", user.id)
-        .order("fiscal_year", { ascending: true }),
-    ]);
+  const [
+    { data: profile },
+    { data: orders },
+    { data: points },
+    { data: shu },
+    { data: latestRequest },
+  ] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", user.id).single(),
+    supabase
+      .from("orders")
+      .select("id, order_code, total_amount, status, points_earned, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(15),
+    supabase
+      .from("point_ledger")
+      .select("id, points, description, created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(20),
+    supabase
+      .from("shu_distributions")
+      .select("fiscal_year, shu_amount")
+      .eq("user_id", user.id)
+      .order("fiscal_year", { ascending: true }),
+    supabase
+      .from("membership_requests")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
 
   if (!profile) {
     return (
@@ -94,6 +106,7 @@ export default async function AkunPage() {
       }
       points={points ?? []}
       shuHistory={shu ?? []}
+      latestMembershipRequest={(latestRequest as MembershipRequest | null) ?? null}
     />
   );
 }

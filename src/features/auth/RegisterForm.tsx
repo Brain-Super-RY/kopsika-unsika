@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { isDemoLoginEnabled } from "@/lib/constants";
 
 const SIGNUP_COOLDOWN_KEY = "kopsika_signup_cooldown_until";
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -21,6 +22,7 @@ export function RegisterForm({
   onSessionReady: (userId: string) => Promise<void>;
   onRegisteredNeedsVerify: (cleanEmail: string) => void;
 }) {
+  const demoEnabled = isDemoLoginEnabled();
   const [fullName, setFullName] = useState("");
   const [nim, setNim] = useState("");
   const [regEmail, setRegEmail] = useState("");
@@ -103,8 +105,14 @@ export function RegisterForm({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
       <div className="rounded-lg bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant px-gutter-md py-gutter-sm font-body text-body-sm">
-        Akun baru langsung aktif tanpa verifikasi email. Untuk uji cepat peran
-        lain, gunakan tombol <strong>Akun Demo</strong> di tab Masuk.
+        Akun baru terdaftar sebagai Pelanggan Kampus.
+        {demoEnabled ? (
+          <>
+            {" "}
+            Untuk uji cepat peran lain, gunakan tombol{" "}
+            <strong>Akun Demo</strong> di tab Masuk.
+          </>
+        ) : null}
       </div>
 
       <div className="flex flex-col gap-gutter-xs">

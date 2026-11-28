@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { isDemoLoginEnabled } from "@/lib/constants";
 
 export function LoginForm({
   email,
@@ -13,6 +14,7 @@ export function LoginForm({
   onError,
   onClearMessages,
   onSuccess,
+  onForgotPassword,
 }: {
   email: string;
   password: string;
@@ -23,8 +25,10 @@ export function LoginForm({
   onError: (msg: string) => void;
   onClearMessages: () => void;
   onSuccess: (userId: string) => Promise<void>;
+  onForgotPassword?: () => void;
 }) {
   const [showPass, setShowPass] = useState(false);
+  const demoEnabled = isDemoLoginEnabled();
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -76,16 +80,29 @@ export function LoginForm({
       </div>
 
       <div className="flex flex-col gap-gutter-xs">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <label
             htmlFor="login-password"
             className="font-label text-label-md text-light-on-surface"
           >
             Kata Sandi
           </label>
-          <span className="font-label text-label-sm text-light-on-surface-variant">
-            Demo: Kopsika2026!
-          </span>
+          <div className="flex items-center gap-gutter-sm">
+            {demoEnabled ? (
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                Demo: Kopsika2026!
+              </span>
+            ) : null}
+            {onForgotPassword ? (
+              <button
+                type="button"
+                onClick={onForgotPassword}
+                className="font-label text-label-sm text-light-primary hover:underline"
+              >
+                Lupa kata sandi?
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="relative">
           <span className="material-symbols-outlined text-[20px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">

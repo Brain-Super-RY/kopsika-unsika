@@ -202,3 +202,189 @@ export function generateSalesPdf(
   const fullPdf = parts.join("") + xrefLines.join("") + trailer;
   return new Uint8Array(Buffer.from(fullPdf, "latin1"));
 }
+
+export interface OrderReceiptPdfData {
+  orderCode: string;
+  createdAt: string;
+  paidAt: string | null;
+  statusLabel: string;
+  paymentMethod: string;
+  channelLabel: string;
+  customerName: string;
+  memberCode: string | null;
+  pickupNote: string | null;
+  subtotal: number;
+  totalAmount: number;
+  pointsEarned: number;
+  items: Array<{
+    productName: string;
+    variantLabel: string | null;
+    quantity: number;
+    unitPrice: number;
+    subtotal: number;
+  }>;
+}
+
+/**
+ * Generates an A4 %PDF-1.4 order receipt document for buyer download.
+ */
+export function generateOrderReceiptPdf(
+  data: OrderReceiptPdfData
+): Uint8Array {
+  const ops: string[] = [];
+  let y = 795;
+
+  drawText(ops, "F2", 14, 36, y, "BUKTI PESANAN KOPSIKA UNSIKA");
+  y -= 16;
+  drawText(
+    ops,
+    "F1",
+    9,
+    36,
+    y,
+    "Koperasi Mahasiswa Universitas Singaperbangsa Karawang"
+  );
+  y -= 13;
+  drawText(
+    ops,
+    "F1",
+    9,
+    36,
+    y,
+    "Gerai Kopsika Gedung Rektorat UNSIKA, Karawang"
+  );
+  y -= 16;
+  ops.push(`0.85 w 36 ${y + 6} m 559 ${y + 6} l S`);
+  y -= 10;
+
+  drawText(ops, "F2", 10, 36, y, `Kode Pesanan : #${data.orderCode}`);
+  drawText(ops, "F2", 10, 330, y, `Status : ${data.statusLabel}`);
+  y -= 15;
+  drawText(ops, "F1", 9, 36, y, `Tanggal Pesan : ${data.createdAt}`);
+  drawText(ops, "F1", 9, 330, y, `Kanal  : ${data.channelLabel}`);
+  y -= 14;
+  drawText(
+    ops,
+    "F1",
+    9,
+    36,
+    y,
+    `Pembeli       : ${data.customerName}${
+      data.memberCode ? ` (${data.memberCode})` : ""
+    }`,
+    54
+  );
+  drawText(ops, "F1", 9, 330, y, `Metode : ${data.paymentMethod}`);
+  if (data.paidAt) {
+    y -= 14;
+    drawText(ops, "F1", 9, 36, y, `Waktu Bayar   : ${data.paidAt}`);
+  }
+  if (data.pickupNote) {
+    y -= 14;
+    drawText(ops, "F1", 9, 36, y, `Catatan Ambil : ${data.pickupNote}`, 82);
+  }
+
+  y -= 18;
+  ops.push(`0.6 w 36 ${y + 6} m 559 ${y + 6} l S`);
+  y -= 6;
+  drawText(ops, "F2", 8.5, 36, y, "Produk");
+  drawText(ops, "F2", 8.5, 305, y, "Qty");
+  drawText(ops, "F2", 8.5, 355, y, "Harga Satuan");
+  drawText(ops, "F2", 8.5, 470, y, "Subtotal");
+  y -= 6;
+  ops.push(`0.6 w 36 ${y} m 559 ${y} l S`);
+  y -= 15;
+
+  const displayItems = data.items.slice(0, 25);
+  for (const item of displayItems) {
+    const label = item.variantLabel
+      ? `${item.productName} (${item.variantLabel})`
+      : item.productName;
+    drawText(ops, "F1", 8.5, 36, y, label, 46);
+    drawText(ops, "F1", 8.5, 305, y, String(item.quantity));
+    drawText(ops, "F1", 8.5, 355, y, formatRupiah(item.unitPrice));
+    drawText(ops, "F1", 8.5, 470, y, formatRupiah(item.subtotal));
+    y -= 17;
+  }
+
+  if (data.items.length > displayItems.length) {
+    drawText(
+      ops,
+      "F1",
+      8,
+      36,
+      y,
+      `+ ${data.items.length - displayItems.length} item lainnya`
+    );
+    y -= 16;
+  }
+
+  y -= 4;
+  ops.push(`0.85 w 36 ${y + 8} m 559 ${y + 8} l S`);
+  y -= 8;
+  drawText(ops, "F1", 9.5, 355, y, "Subtotal");
+  drawText(ops, "F1", 9.5, 470, y, formatRupiah(data.subtotal));
+  y -= 15;
+  drawText(ops, "F2", 10.5, 355, y, "Total Bayar");
+  drawText(ops, "F2", 10.5, 470, y, formatRupiah(data.totalAmount));
+  if (data.pointsEarned > 0) {
+    y -= 15;
+    drawText(
+      ops,
+      "F1",
+      9,
+      355,
+      y,
+      `Poin Diperoleh : +${data.pointsEarned} Poin`
+    );
+  }
+
+  drawText(
+    ops,
+    "F1",
+    8,
+    36,
+    46,
+    "Simpan atau tunjukkan dokumen ini kepada petugas saat pengambilan di Gerai Kopsika UNSIKA."
+  );
+  drawText(
+    ops,
+    "F1",
+    8,
+    36,
+    34,
+    "Kopsika Platform UNSIKA - Bukti Transaksi Resmi"
+  );
+
+  const streamBody = ops.join("\n");
+  const streamLen = Buffer.byteLength(streamBody, "latin1");
+  const objects = [
+    "",
+    "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    "2 0 obj\n<< /Type /Pages /Kids [6 0 R] /Count 1 >>\nendobj\n",
+    "3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n",
+    `5 0 obj\n<< /Length ${streamLen} >>\nstream\n${streamBody}\nendstream\nendobj\n`,
+    "6 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+  ];
+
+  const parts: string[] = ["%PDF-1.4\n"];
+  const offsets: number[] = [0];
+  let byteCursor = Buffer.byteLength(parts[0], "latin1");
+
+  for (let id = 1; id < objects.length; id++) {
+    offsets[id] = byteCursor;
+    parts.push(objects[id]);
+    byteCursor += Buffer.byteLength(objects[id], "latin1");
+  }
+
+  const xrefOffset = byteCursor;
+  const xrefLines = [`xref\n0 ${objects.length}\n`, "0000000000 65535 f \n"];
+  for (let id = 1; id < objects.length; id++) {
+    xrefLines.push(`${String(offsets[id]).padStart(10, "0")} 00000 n \n`);
+  }
+
+  const trailer = `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+  const fullPdf = parts.join("") + xrefLines.join("") + trailer;
+  return new Uint8Array(Buffer.from(fullPdf, "latin1"));
+}
