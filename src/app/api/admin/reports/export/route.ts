@@ -17,19 +17,21 @@ export async function GET(request: NextRequest) {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role")
+    .select("role, is_active")
     .eq("id", user.id)
     .maybeSingle();
 
-  if (profile?.role !== "admin") {
+  if (!profile?.is_active || profile.role !== "admin") {
     return NextResponse.json(
-      { error: "Hanya admin yang dapat mengunduh laporan." },
+      { error: "Hanya admin aktif yang dapat mengunduh laporan." },
       { status: 403 }
     );
   }
 
   const fromParam = request.nextUrl.searchParams.get("from") || "";
   const toParam = request.nextUrl.searchParams.get("to") || "";
+  const safeFrom = /^\d{4}-\d{2}-\d{2}$/.test(fromParam) ? fromParam : "";
+  const safeTo = /^\d{4}-\d{2}-\d{2}$/.test(toParam) ? toParam : "";
 
   let query = supabase
     .from("orders")
@@ -38,11 +40,11 @@ export async function GET(request: NextRequest) {
     )
     .order("created_at", { ascending: false });
 
-  if (/^\d{4}-\d{2}-\d{2}$/.test(fromParam)) {
-    query = query.gte("created_at", `${fromParam}T00:00:00+07:00`);
+  if (safeFrom) {
+    query = query.gte("created_at", `${safeFrom}T00:00:00+07:00`);
   }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(toParam)) {
-    query = query.lte("created_at", `${toParam}T23:59:59+07:00`);
+  if (safeTo) {
+    query = query.lte("created_at", `${safeTo}T23:59:59+07:00`);
   }
 
   const { data, error } = await query;
@@ -69,8 +71,8 @@ export async function GET(request: NextRequest) {
   });
 
   const csv = generateSalesCsv(csvRows);
-  const filename = `laporan-penjualan-kopsika-${fromParam || "all"}-${
-    toParam || "now"
+  const filename = `laporan-penjualan-kopsika-${safeFrom || "all"}-${
+    safeTo || "now"
   }.csv`;
 
   return new NextResponse(csv, {

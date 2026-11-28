@@ -4,6 +4,7 @@ import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { isSafeNextPath } from "@/lib/utils";
 import { KopsikaLogo } from "@/components/ui/KopsikaLogo";
 import { DemoQuickLogin } from "./DemoQuickLogin";
 import { LoginForm } from "./LoginForm";
@@ -30,7 +31,7 @@ function AuthContent() {
       .maybeSingle();
 
     const role = profile?.role ?? "anggota";
-    if (nextPath && nextPath.startsWith("/")) {
+    if (nextPath && isSafeNextPath(nextPath)) {
       router.push(nextPath);
     } else if (role === "admin") {
       router.push("/admin");

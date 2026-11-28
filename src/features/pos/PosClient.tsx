@@ -241,21 +241,21 @@ export function PosClient({
       setFoundMember(null);
       return;
     }
-    const supabase = createClient();
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("id, full_name, member_code")
-      .eq("is_active", true)
-      .or(`member_code.ilike.${q},nim.eq.${q}`)
-      .limit(1)
-      .maybeSingle();
-
-    if (error || !data) {
+    try {
+      const res = await fetch(`/api/pos/members?q=${encodeURIComponent(q)}`);
+      const json = await res.json();
+      if (!res.ok || !json?.member) {
+        setFoundMember(null);
+        setMemberError(
+          json?.error || "Anggota tidak ditemukan untuk NIM / ID tersebut."
+        );
+        return;
+      }
+      setFoundMember(json.member);
+    } catch {
       setFoundMember(null);
-      setMemberError("Anggota tidak ditemukan untuk NIM / ID tersebut.");
-      return;
+      setMemberError("Gagal memeriksa data anggota.");
     }
-    setFoundMember(data);
   }
 
   async function refreshData() {

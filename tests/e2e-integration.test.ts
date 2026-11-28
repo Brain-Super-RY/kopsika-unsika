@@ -495,4 +495,46 @@ describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
     assert.equal(freshRes.json.result.stock, 12);
     assert.equal(freshRes.json.result.delta, 9);
   });
+
+  it("enforces security headers, least-privilege anon RPC revoke, filter validation, and safe export filename", async () => {
+    const loginRes = await fetch(`${BASE_URL}/login`);
+    assert.equal(loginRes.status, 200);
+    assert.equal(loginRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(loginRes.headers.get("x-frame-options"), "DENY");
+
+    const anonClient = makeSupabaseClient();
+    const { error: anonRpcErr } = await anonClient.rpc("expire_unpaid_orders");
+    assert.ok(anonRpcErr, "anon role must be denied EXECUTE on SECURITY DEFINER RPCs");
+
+    const injRes = await fetch(
+      `${BASE_URL}/api/pos/members?q=${encodeURIComponent("x,role.eq.admin")}`,
+      { headers: { cookie: kasirCookie } }
+    );
+    assert.equal(injRes.status, 400);
+
+    const pelMemberRes = await fetch(
+      `${BASE_URL}/api/pos/members?q=ANG-UNSIKA-0412`,
+      { headers: { cookie: pelangganCookie } }
+    );
+    assert.equal(pelMemberRes.status, 403);
+
+    const kasirMemberRes = await fetch(
+      `${BASE_URL}/api/pos/members?q=ANG-UNSIKA-0412`,
+      { headers: { cookie: kasirCookie } }
+    );
+    assert.equal(kasirMemberRes.status, 200);
+    const memberJson = await kasirMemberRes.json();
+    assert.equal(memberJson.member.member_code, "ANG-UNSIKA-0412");
+
+    const exportHeaderRes = await fetch(
+      `${BASE_URL}/api/admin/reports/export?from=${encodeURIComponent('bad";filename="pwn')}`,
+      { headers: { cookie: adminCookie } }
+    );
+    assert.equal(exportHeaderRes.status, 200);
+    assert.ok(
+      exportHeaderRes.headers
+        .get("content-disposition")
+        ?.includes('filename="laporan-penjualan-kopsika-all-now.csv"')
+    );
+  });
 });

@@ -100,7 +100,9 @@ export function getStockStatus(product: {
 }
 
 function escapeCsvField(val: string | number): string {
-  const str = String(val ?? "");
+  const raw = String(val ?? "");
+  // Neutralize spreadsheet formula injection while keeping plain numeric columns unprefixed.
+  const str = typeof val === "string" && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -157,6 +159,10 @@ export function formatTimeWib(iso: string): string {
       timeZone: "Asia/Jakarta",
     }).format(d) + " WIB"
   );
+}
+
+export function isSafeNextPath(path: string): boolean {
+  return path.startsWith("/") && !path.startsWith("//") && !path.includes("\\");
 }
 
 export function getInitials(fullName: string, fallback = "KP"): string {

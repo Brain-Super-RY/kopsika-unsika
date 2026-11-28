@@ -50,11 +50,18 @@ export async function proxy(request: NextRequest) {
 
     const { data: profile } = await supabase
       .from("profiles")
-      .select("role")
+      .select("role, is_active")
       .eq("id", user.id)
       .maybeSingle();
 
-    const role = profile?.role ?? "anggota";
+    if (!profile?.is_active) {
+      const target = request.nextUrl.clone();
+      target.pathname = "/login";
+      target.search = "";
+      return NextResponse.redirect(target);
+    }
+
+    const role = profile.role ?? "anggota";
 
     if (needsAdmin && role !== "admin") {
       const target = request.nextUrl.clone();

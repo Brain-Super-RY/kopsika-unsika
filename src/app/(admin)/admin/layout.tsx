@@ -19,12 +19,12 @@ export default async function AdminLayout({
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("full_name, role")
+    .select("full_name, role, is_active")
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile || profile.role !== "admin") {
-    redirect(profile?.role === "kasir" ? "/kasir" : "/");
+  if (!profile?.is_active || profile.role !== "admin") {
+    redirect(profile?.is_active && profile.role === "kasir" ? "/kasir" : "/");
   }
 
   return <AdminShell adminName={profile.full_name}>{children}</AdminShell>;

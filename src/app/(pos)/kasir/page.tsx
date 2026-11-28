@@ -19,11 +19,14 @@ export default async function KasirPage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("full_name, role")
+    .select("full_name, role, is_active")
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile || (profile.role !== "kasir" && profile.role !== "admin")) {
+  if (
+    !profile?.is_active ||
+    (profile.role !== "kasir" && profile.role !== "admin")
+  ) {
     redirect("/");
   }
 

@@ -6,6 +6,7 @@ import {
   formatRupiah,
   generateSalesCsv,
   getStockStatus,
+  isSafeNextPath,
 } from "../kopsika.ts";
 
 describe("kopsika business logic", () => {
@@ -70,12 +71,12 @@ describe("kopsika business logic", () => {
     );
   });
 
-  it("generates UTF-8 BOM CSV and escapes commas and quotes", () => {
+  it("generates UTF-8 BOM CSV, neutralizes formula injection, and keeps numbers plain", () => {
     const csv = generateSalesCsv([
       {
         orderCode: "KPS-261123-084",
         createdAt: "23 Nov 2026",
-        customerName: 'Siti, "Rahmawati"',
+        customerName: '=cmd|"/C calc"!A0, "Rahmawati"',
         channel: "Toko Daring",
         paymentMethod: "QRIS",
         totalAmount: 205000,
@@ -83,7 +84,15 @@ describe("kopsika business logic", () => {
       },
     ]);
     assert.ok(csv.startsWith("\uFEFFID Transaksi,"));
-    assert.ok(csv.includes('"Siti, ""Rahmawati"""'));
-    assert.ok(csv.includes("KPS-261123-084"));
+    assert.ok(csv.includes('"\'=cmd|""/C calc""!A0, ""Rahmawati"""'));
+    assert.ok(csv.includes(",205000,"));
+  });
+
+  it("blocks external or protocol-relative next redirects", () => {
+    assert.equal(isSafeNextPath("/admin"), true);
+    assert.equal(isSafeNextPath("/keranjang"), true);
+    assert.equal(isSafeNextPath("//evil.example"), false);
+    assert.equal(isSafeNextPath("/\\evil.example"), false);
+    assert.equal(isSafeNextPath("https://evil.example"), false);
   });
 });

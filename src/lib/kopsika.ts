@@ -30,4 +30,5 @@ export {
   generateSalesCsv,
   getInitials,
   getStockStatus,
+  isSafeNextPath,
 } from "./utils.ts";
