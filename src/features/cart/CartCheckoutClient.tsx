@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
 import {
   ONLINE_PAYMENT_OPTIONS,
   type PaymentMethod,
@@ -23,46 +22,71 @@ export function CartCheckoutClient() {
   const [pickupNote, setPickupNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const submittingRef = useRef(false);
+  const idemRef = useRef<{ sig: string; key: string } | null>(null);
 
   const totalCount = items.reduce((s, i) => s + i.quantity, 0);
+  const cartSignature = useMemo(
+    () =>
+      JSON.stringify({
+        items: items.map((i) => [i.productId, i.quantity, i.variantLabel ?? ""]),
+        paymentMethod,
+        pickupNote: pickupNote.trim(),
+      }),
+    [items, paymentMethod, pickupNote]
+  );
 
   async function handleCheckout() {
-    if (items.length === 0) return;
+    if (items.length === 0 || submittingRef.current) return;
+    submittingRef.current = true;
     setErrorMsg(null);
     setSubmitting(true);
     try {
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      if (!idemRef.current || idemRef.current.sig !== cartSignature) {
+        const gen =
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        idemRef.current = { sig: cartSignature, key: gen };
+      }
 
-      if (!user) {
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: items.map((item) => ({
+            product_id: item.productId,
+            quantity: item.quantity,
+            variant_label: item.variantLabel ?? null,
+          })),
+          payment_method: paymentMethod,
+          pickup_note: pickupNote.trim() || null,
+          idempotency_key: idemRef.current.key,
+        }),
+      });
+
+      if (res.status === 401) {
         router.push("/login?next=/keranjang");
         return;
       }
 
-      const payloadItems = items.map((item) => ({
-        product_id: item.productId,
-        quantity: item.quantity,
-        variant_label: item.variantLabel ?? null,
-      }));
-
-      const { data, error } = await supabase.rpc("create_online_order", {
-        p_items: payloadItems,
-        p_payment_method: paymentMethod,
-        p_pickup_note: pickupNote.trim() || null,
-      });
-
-      if (error || !data?.order_id) {
+      const data = await res.json();
+      if (!res.ok || !data?.order_id) {
+        idemRef.current = null;
         setErrorMsg(
-          error?.message || "Gagal membuat pesanan. Silakan periksa stok produk."
+          data?.error ||
+            "Gagal membuat pesanan. Silakan periksa stok produk."
         );
         return;
       }
 
+      idemRef.current = null;
       clearCart();
       router.push(`/pembayaran/${data.order_id}`);
+    } catch {
+      setErrorMsg("Gangguan jaringan. Silakan tekan Bayar Sekarang lagi.");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }

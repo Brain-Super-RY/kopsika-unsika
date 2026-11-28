@@ -114,40 +114,32 @@ export function InventoryClient({
 
   async function handleSaveStock(e: React.FormEvent) {
     e.preventDefault();
-    if (!stockTarget) return;
+    if (!stockTarget || busy) return;
     setBusy(true);
     setErrMsg(null);
     try {
       const nextStock = Math.max(0, parseInt(stockInput, 10) || 0);
       const nextMinStock = Math.max(0, parseInt(minStockInput, 10) || 0);
-      const delta = nextStock - stockTarget.stock;
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
 
-      const { error } = await supabase
-        .from("products")
-        .update({
-          stock: nextStock,
-          min_stock: nextMinStock,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", stockTarget.id);
-      if (error) {
-        setErrMsg(error.message);
-        return;
-      }
-
-      if (delta !== 0) {
-        await supabase.from("inventory_logs").insert({
+      const res = await fetch("/api/admin/inventory/stock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           product_id: stockTarget.id,
-          change_qty: delta,
-          stock_after: nextStock,
-          reason: delta > 0 ? "restock" : "adjustment",
-          actor_id: user?.id ?? null,
+          new_stock: nextStock,
+          new_min_stock: nextMinStock,
+          expected_stock: stockTarget.stock,
           note: stockNote.trim() || "Penyesuaian stok admin",
-        });
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErrMsg(json?.error || "Gagal memperbarui stok produk.");
+        if (res.status === 409) {
+          await reloadProducts();
+          router.refresh();
+        }
+        return;
       }
 
       setMsg(
@@ -156,6 +148,8 @@ export function InventoryClient({
       setStockTarget(null);
       await reloadProducts();
       router.refresh();
+    } catch {
+      setErrMsg("Gangguan jaringan saat memperbarui stok.");
     } finally {
       setBusy(false);
     }

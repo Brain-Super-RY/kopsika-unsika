@@ -3,6 +3,7 @@
 import React, {
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -76,6 +77,18 @@ export function PosClient({
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [lastReceipt, setLastReceipt] = useState<ReceiptData | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
+  const busyRef = useRef(false);
+  const posIdemRef = useRef<{ sig: string; key: string } | null>(null);
+
+  const posSignature = useMemo(
+    () =>
+      JSON.stringify({
+        cart: cart.map((c) => [c.product.id, c.quantity]),
+        paymentMethod,
+        memberCode: foundMember?.member_code ?? "",
+      }),
+    [cart, paymentMethod, foundMember]
+  );
 
   // Restore local POS draft on mount without cascading sync renders
   useEffect(() => {
@@ -295,7 +308,7 @@ export function PosClient({
   }
 
   async function handleCompletePos() {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || busyRef.current) return;
     setErrMsg(null);
     setStatusMsg(null);
     if (!navigator.onLine) {
@@ -304,26 +317,43 @@ export function PosClient({
       );
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     try {
-      const supabase = createClient();
-      const payloadItems = cart.map((c) => ({
-        product_id: c.product.id,
-        quantity: c.quantity,
-      }));
-      const { data, error } = await supabase.rpc("create_pos_order", {
-        p_items: payloadItems,
-        p_payment_method: paymentMethod,
-        p_member_lookup: foundMember?.member_code ?? null,
+      if (!posIdemRef.current || posIdemRef.current.sig !== posSignature) {
+        const gen =
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        posIdemRef.current = { sig: posSignature, key: gen };
+      }
+
+      const res = await fetch("/api/pos/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: cart.map((c) => ({
+            product_id: c.product.id,
+            quantity: c.quantity,
+          })),
+          payment_method: paymentMethod,
+          member_lookup: foundMember?.member_code ?? null,
+          idempotency_key: posIdemRef.current.key,
+        }),
       });
-      if (error || !data?.order_code) {
+      const data = await res.json();
+      if (!res.ok || !data?.order_code) {
+        if (res.status === 409 || res.status === 400) {
+          posIdemRef.current = null;
+        }
         setErrMsg(
-          error?.message ||
+          data?.error ||
             "Gagal menyelesaikan transaksi POS. Draf barang masih tersimpan—silakan ulangi."
         );
         return;
       }
 
+      posIdemRef.current = null;
       setLastReceipt({
         order_code: data.order_code,
         created_at: new Date().toISOString(),
@@ -359,22 +389,26 @@ export function PosClient({
         "Gangguan jaringan saat mengirim transaksi. Draf barang Anda aman tersimpan lokal."
       );
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
   async function handleAdvanceOrder(orderId: string, nextStatus: OrderStatus) {
+    if (busyRef.current) return;
     setErrMsg(null);
     setStatusMsg(null);
+    busyRef.current = true;
     setBusy(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.rpc("advance_order_status", {
-        p_order_id: orderId,
-        p_new_status: nextStatus,
+      const res = await fetch(`/api/pos/orders/${orderId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
       });
-      if (error) {
-        setErrMsg(error.message);
+      const json = await res.json();
+      if (!res.ok || json.error) {
+        setErrMsg(json?.error || "Gagal memperbarui status pesanan.");
         return;
       }
       setStatusMsg(
@@ -382,7 +416,10 @@ export function PosClient({
       );
       await refreshData();
       router.refresh();
+    } catch {
+      setErrMsg("Gangguan jaringan saat memperbarui status pesanan.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }

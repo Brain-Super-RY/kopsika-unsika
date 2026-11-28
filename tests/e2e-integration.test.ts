@@ -51,7 +51,20 @@ async function buildCookieHeader(session: Session): Promise<string> {
     .join("; ");
 }
 
-describe("Kopsika E2E, RBAC, and Stock Concurrency", () => {
+async function postJson(path: string, cookie: string, body: unknown) {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(cookie ? { cookie } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json();
+  return { status: res.status, json };
+}
+
+describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
   let srv: ChildProcess;
 
   let pelangganClient: SupabaseClient;
@@ -65,6 +78,7 @@ describe("Kopsika E2E, RBAC, and Stock Concurrency", () => {
   let adminCookie = "";
 
   let testProductId: string | null = null;
+  let secondProductId: string | null = null;
   const createdOrderIds: string[] = [];
 
   before(async () => {
@@ -135,23 +149,28 @@ describe("Kopsika E2E, RBAC, and Stock Concurrency", () => {
           p_new_status: "dibatalkan",
         });
       }
-      if (testProductId) {
-        await adminClient.from("products").delete().eq("id", testProductId);
+      for (const pid of [testProductId, secondProductId]) {
+        if (pid) {
+          await adminClient.from("products").delete().eq("id", pid);
+        }
       }
     } finally {
       srv?.kill("SIGKILL");
     }
   });
 
-  it("enforces 4-role RBAC across proxy routes and admin export API", async () => {
+  it("enforces server-side 4-role RBAC and strict payload validation", async () => {
     const unauthKasir = await fetch(`${BASE_URL}/kasir`, {
       redirect: "manual",
     });
-    assert.ok(
-      unauthKasir.status === 307 || unauthKasir.status === 302,
-      `Expected redirect on /kasir, got ${unauthKasir.status}`
-    );
+    assert.ok(unauthKasir.status === 307 || unauthKasir.status === 302);
     assert.ok(unauthKasir.headers.get("location")?.includes("/login"));
+
+    const unauthOrder = await postJson("/api/orders", "", {
+      items: [],
+      payment_method: "QRIS",
+    });
+    assert.equal(unauthOrder.status, 401);
 
     const unauthExport = await fetch(`${BASE_URL}/api/admin/reports/export`);
     assert.equal(unauthExport.status, 401);
@@ -164,8 +183,45 @@ describe("Kopsika E2E, RBAC, and Stock Concurrency", () => {
       const res = await fetch(`${BASE_URL}/api/admin/reports/export`, {
         headers: { cookie },
       });
-      assert.equal(res.status, 403, `${label} should receive 403`);
+      assert.equal(res.status, 403, `${label} should receive 403 on export`);
     }
+
+    for (const [label, cookie] of [
+      ["pelanggan", pelangganCookie],
+      ["anggota", anggotaCookie],
+    ]) {
+      const posRes = await postJson("/api/pos/orders", cookie, {
+        items: [{ product_id: "00000000-0000-4000-8000-000000000001", quantity: 1 }],
+        payment_method: "Tunai",
+      });
+      assert.equal(posRes.status, 403, `${label} must get 403 on POS endpoint`);
+    }
+
+    const kasirStock = await postJson("/api/admin/inventory/stock", kasirCookie, {
+      product_id: "00000000-0000-4000-8000-000000000001",
+      new_stock: 10,
+      new_min_stock: 2,
+    });
+    assert.equal(kasirStock.status, 403);
+
+    // Server payload validation (not trusting frontend)
+    const badQty = await postJson("/api/orders", anggotaCookie, {
+      items: [{ product_id: "00000000-0000-4000-8000-000000000001", quantity: 0 }],
+      payment_method: "QRIS",
+    });
+    assert.equal(badQty.status, 400);
+
+    const overQty = await postJson("/api/orders", anggotaCookie, {
+      items: [{ product_id: "00000000-0000-4000-8000-000000000001", quantity: 100 }],
+      payment_method: "QRIS",
+    });
+    assert.equal(overQty.status, 400);
+
+    const badMethod = await postJson("/api/orders", anggotaCookie, {
+      items: [{ product_id: "00000000-0000-4000-8000-000000000001", quantity: 1 }],
+      payment_method: "Tunai",
+    });
+    assert.equal(badMethod.status, 400);
 
     const adminExport = await fetch(`${BASE_URL}/api/admin/reports/export`, {
       headers: { cookie: adminCookie },
@@ -175,18 +231,18 @@ describe("Kopsika E2E, RBAC, and Stock Concurrency", () => {
     assert.ok(csvText.includes("ID Transaksi,Tanggal,Pelanggan"));
   });
 
-  it("handles online checkout, callback payment, and pelanggan vs anggota points", async () => {
-    const sku = `SKU-TEST-${Date.now()}`;
+  it("handles server checkout, idempotency, callback payment, and pelanggan vs anggota points", async () => {
+    const ts = Date.now();
     const { data: prod, error: prodErr } = await adminClient
       .from("products")
       .insert({
-        sku,
-        name: "Produk Uji E2E Kopsika",
-        slug: `produk-uji-e2e-${Date.now()}`,
+        sku: `SKU-TEST-A-${ts}`,
+        name: "Produk Uji E2E Kopsika A",
+        slug: `produk-uji-e2e-a-${ts}`,
         category: "ATK",
         description: "Produk sementara pengujian integrasi",
         price: 25000,
-        stock: 5,
+        stock: 6,
         min_stock: 1,
         is_preorder: false,
         is_active: true,
@@ -198,82 +254,91 @@ describe("Kopsika E2E, RBAC, and Stock Concurrency", () => {
     assert.ok(prod?.id);
     testProductId = prod.id;
 
-    // 1. Pelanggan order -> 0 points
-    const pelOrder = await pelangganClient.rpc("create_online_order", {
-      p_items: [{ product_id: testProductId, quantity: 1 }],
-      p_payment_method: "QRIS",
-      p_pickup_note: "Ambil uji pelanggan",
-    });
-    assert.equal(pelOrder.error, null);
-    createdOrderIds.push(pelOrder.data.order_id);
-
-    const pelPayRes = await fetch(`${BASE_URL}/api/payments/callback`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        cookie: pelangganCookie,
-      },
-      body: JSON.stringify({
-        order_id: pelOrder.data.order_id,
-        status: "paid",
+    // 1. Concurrent double-submit with SAME idempotency_key -> only 1 order & 1 stock deduction
+    const pelIdemKey = `e2e-pel-${ts}`;
+    const [dupA, dupB] = await Promise.all([
+      postJson("/api/orders", pelangganCookie, {
+        items: [{ product_id: testProductId, quantity: 1 }],
+        payment_method: "QRIS",
+        pickup_note: "Ambil uji pelanggan",
+        idempotency_key: pelIdemKey,
       }),
+      postJson("/api/orders", pelangganCookie, {
+        items: [{ product_id: testProductId, quantity: 1 }],
+        payment_method: "QRIS",
+        pickup_note: "Ambil uji pelanggan",
+        idempotency_key: pelIdemKey,
+      }),
+    ]);
+
+    assert.ok([200, 201].includes(dupA.status));
+    assert.ok([200, 201].includes(dupB.status));
+    assert.equal(dupA.json.order_id, dupB.json.order_id, "Idempotent requests must return same order_id");
+    createdOrderIds.push(dupA.json.order_id);
+
+    const pelPay = await postJson("/api/payments/callback", pelangganCookie, {
+      order_id: dupA.json.order_id,
+      status: "paid",
     });
-    assert.equal(pelPayRes.status, 200);
-    const pelPayJson = await pelPayRes.json();
-    assert.equal(pelPayJson.result.status, "dibayar");
-    assert.equal(pelPayJson.result.points_earned, 0);
+    assert.equal(pelPay.status, 200);
+    assert.equal(pelPay.json.result.status, "dibayar");
+    assert.equal(pelPay.json.result.points_earned, 0);
 
     // 2. Anggota order -> +2 points for Rp25.000
-    const angOrder = await anggotaClient.rpc("create_online_order", {
-      p_items: [{ product_id: testProductId, quantity: 1 }],
-      p_payment_method: "GoPay",
-      p_pickup_note: "Ambil uji anggota",
+    const angOrder = await postJson("/api/orders", anggotaCookie, {
+      items: [{ product_id: testProductId, quantity: 1 }],
+      payment_method: "GoPay",
+      pickup_note: "Ambil uji anggota",
+      idempotency_key: `e2e-ang-${ts}`,
     });
-    assert.equal(angOrder.error, null);
-    createdOrderIds.push(angOrder.data.order_id);
+    assert.equal(angOrder.status, 201);
+    createdOrderIds.push(angOrder.json.order_id);
 
-    const angPayRes = await fetch(`${BASE_URL}/api/payments/callback`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        cookie: anggotaCookie,
-      },
-      body: JSON.stringify({
-        order_id: angOrder.data.order_id,
-        status: "paid",
-      }),
+    const angPay = await postJson("/api/payments/callback", anggotaCookie, {
+      order_id: angOrder.json.order_id,
+      status: "paid",
     });
-    assert.equal(angPayRes.status, 200);
-    const angPayJson = await angPayRes.json();
-    assert.equal(angPayJson.result.status, "dibayar");
-    assert.equal(angPayJson.result.points_earned, 2);
+    assert.equal(angPay.status, 200);
+    assert.equal(angPay.json.result.status, "dibayar");
+    assert.equal(angPay.json.result.points_earned, 2);
 
     const { data: afterOnline } = await adminClient
       .from("products")
       .select("stock")
       .eq("id", testProductId)
       .single();
-    assert.equal(afterOnline?.stock, 3);
+    assert.equal(afterOnline?.stock, 4);
   });
 
-  it("syncs POS stock in real time and logs inventory mutation", async () => {
+  it("syncs POS stock via backend API, logs inventory, and honors idempotency", async () => {
     assert.ok(testProductId);
-    const posRes = await kasirClient.rpc("create_pos_order", {
-      p_items: [{ product_id: testProductId, quantity: 1 }],
-      p_payment_method: "Tunai",
-      p_member_lookup: "ANG-UNSIKA-0412",
+    const posIdemKey = `e2e-pos-${Date.now()}`;
+    const posRes = await postJson("/api/pos/orders", kasirCookie, {
+      items: [{ product_id: testProductId, quantity: 1 }],
+      payment_method: "Tunai",
+      member_lookup: "ANG-UNSIKA-0412",
+      idempotency_key: posIdemKey,
     });
-    assert.equal(posRes.error, null);
-    createdOrderIds.push(posRes.data.order_id);
-    assert.equal(posRes.data.total_amount, 25000);
-    assert.equal(posRes.data.points_earned, 2);
+    assert.equal(posRes.status, 201);
+    createdOrderIds.push(posRes.json.order_id);
+    assert.equal(posRes.json.total_amount, 25000);
+    assert.equal(posRes.json.points_earned, 2);
+
+    const posRetry = await postJson("/api/pos/orders", kasirCookie, {
+      items: [{ product_id: testProductId, quantity: 1 }],
+      payment_method: "Tunai",
+      member_lookup: "ANG-UNSIKA-0412",
+      idempotency_key: posIdemKey,
+    });
+    assert.equal(posRetry.status, 200);
+    assert.equal(posRetry.json.order_id, posRes.json.order_id);
 
     const { data: afterPos } = await adminClient
       .from("products")
       .select("stock")
       .eq("id", testProductId)
       .single();
-    assert.equal(afterPos?.stock, 2);
+    assert.equal(afterPos?.stock, 3);
 
     const { data: logs } = await kasirClient
       .from("inventory_logs")
@@ -283,7 +348,7 @@ describe("Kopsika E2E, RBAC, and Stock Concurrency", () => {
     assert.ok((logs?.length ?? 0) >= 1);
   });
 
-  it("prevents negative stock on concurrent last-unit checkout and restores on cancel", async () => {
+  it("prevents negative stock in Buyer vs Cashier last-unit race and restores on cancel", async () => {
     assert.ok(testProductId);
 
     const { error: setErr } = await adminClient
@@ -292,25 +357,29 @@ describe("Kopsika E2E, RBAC, and Stock Concurrency", () => {
       .eq("id", testProductId);
     assert.equal(setErr, null);
 
-    // Concurrent race for the single remaining item
-    const [resA, resB] = await Promise.all([
-      anggotaClient.rpc("create_online_order", {
-        p_items: [{ product_id: testProductId, quantity: 1 }],
-        p_payment_method: "QRIS",
+    // Concurrent race between online buyer and POS cashier for the last single unit
+    const [buyerRes, cashierRes] = await Promise.all([
+      postJson("/api/orders", anggotaCookie, {
+        items: [{ product_id: testProductId, quantity: 1 }],
+        payment_method: "QRIS",
+        idempotency_key: `race-buyer-${Date.now()}`,
       }),
-      pelangganClient.rpc("create_online_order", {
-        p_items: [{ product_id: testProductId, quantity: 1 }],
-        p_payment_method: "DANA",
+      postJson("/api/pos/orders", kasirCookie, {
+        items: [{ product_id: testProductId, quantity: 1 }],
+        payment_method: "Tunai",
+        idempotency_key: `race-kasir-${Date.now()}`,
       }),
     ]);
 
-    const successes = [resA, resB].filter((r) => !r.error && r.data?.order_id);
-    const failures = [resA, resB].filter((r) => Boolean(r.error));
+    const successes = [buyerRes, cashierRes].filter(
+      (r) => (r.status === 200 || r.status === 201) && r.json?.order_id
+    );
+    const conflicts = [buyerRes, cashierRes].filter((r) => r.status === 409);
 
-    assert.equal(successes.length, 1, "Exactly one concurrent order must succeed");
-    assert.equal(failures.length, 1, "Exactly one concurrent order must fail");
+    assert.equal(successes.length, 1, "Exactly one side (buyer or cashier) must succeed");
+    assert.equal(conflicts.length, 1, "Exactly one side must receive 409 conflict");
 
-    const winnerId = successes[0].data.order_id as string;
+    const winnerId = successes[0].json.order_id as string;
     createdOrderIds.push(winnerId);
 
     const { data: zeroStock } = await adminClient
@@ -320,13 +389,18 @@ describe("Kopsika E2E, RBAC, and Stock Concurrency", () => {
       .single();
     assert.equal(zeroStock?.stock, 0);
 
-    // Cancel winning order -> stock must restore to 1
-    const cancelRes = await kasirClient.rpc("advance_order_status", {
-      p_order_id: winnerId,
-      p_new_status: "dibatalkan",
+    // Cancel winning order via backend PATCH API -> stock must restore to 1
+    const cancelHttp = await fetch(`${BASE_URL}/api/pos/orders/${winnerId}/status`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        cookie: kasirCookie,
+      },
+      body: JSON.stringify({ status: "dibatalkan" }),
     });
-    assert.equal(cancelRes.error, null);
-    assert.equal(cancelRes.data.status, "dibatalkan");
+    assert.equal(cancelHttp.status, 200);
+    const cancelJson = await cancelHttp.json();
+    assert.equal(cancelJson.result.status, "dibatalkan");
 
     const { data: restored } = await adminClient
       .from("products")
@@ -334,5 +408,91 @@ describe("Kopsika E2E, RBAC, and Stock Concurrency", () => {
       .eq("id", testProductId)
       .single();
     assert.equal(restored?.stock, 1);
+  });
+
+  it("prevents AB-BA deadlocks across multi-product buyer vs cashier checkout", async () => {
+    assert.ok(testProductId);
+    const ts = Date.now();
+    const { data: prodB, error: errB } = await adminClient
+      .from("products")
+      .insert({
+        sku: `SKU-TEST-B-${ts}`,
+        name: "Produk Uji E2E Kopsika B",
+        slug: `produk-uji-e2e-b-${ts}`,
+        category: "ATK",
+        description: "Produk kedua uji deadlock AB-BA",
+        price: 15000,
+        stock: 5,
+        min_stock: 1,
+        is_preorder: false,
+        is_active: true,
+      })
+      .select()
+      .single();
+    assert.equal(errB, null);
+    secondProductId = prodB.id;
+
+    await adminClient.from("products").update({ stock: 5 }).eq("id", testProductId);
+
+    const [buyerRes, cashierRes] = await Promise.all([
+      postJson("/api/orders", anggotaCookie, {
+        items: [
+          { product_id: testProductId, quantity: 1 },
+          { product_id: secondProductId, quantity: 1 },
+        ],
+        payment_method: "QRIS",
+        idempotency_key: `abba-buyer-${ts}`,
+      }),
+      postJson("/api/pos/orders", kasirCookie, {
+        items: [
+          { product_id: secondProductId, quantity: 1 },
+          { product_id: testProductId, quantity: 1 },
+        ],
+        payment_method: "Tunai",
+        idempotency_key: `abba-kasir-${ts}`,
+      }),
+    ]);
+
+    assert.equal(buyerRes.status, 201, `Buyer AB-BA failed: ${buyerRes.json?.error}`);
+    assert.equal(cashierRes.status, 201, `Cashier AB-BA failed: ${cashierRes.json?.error}`);
+    createdOrderIds.push(buyerRes.json.order_id, cashierRes.json.order_id);
+
+    const [{ data: a }, { data: b }] = await Promise.all([
+      adminClient.from("products").select("stock").eq("id", testProductId).single(),
+      adminClient.from("products").select("stock").eq("id", secondProductId).single(),
+    ]);
+    assert.equal(a?.stock, 3);
+    assert.equal(b?.stock, 3);
+  });
+
+  it("blocks admin stale-stock overwrite via server optimistic lock (409)", async () => {
+    assert.ok(testProductId);
+
+    const staleRes = await postJson("/api/admin/inventory/stock", adminCookie, {
+      product_id: testProductId,
+      new_stock: 50,
+      new_min_stock: 2,
+      expected_stock: 999,
+      note: "Stale update attempt",
+    });
+    assert.equal(staleRes.status, 409);
+
+    const { data: current } = await adminClient
+      .from("products")
+      .select("stock")
+      .eq("id", testProductId)
+      .single();
+    assert.equal(current?.stock, 3);
+
+    const freshRes = await postJson("/api/admin/inventory/stock", adminCookie, {
+      product_id: testProductId,
+      new_stock: 12,
+      new_min_stock: 2,
+      expected_stock: 3,
+      note: "Fresh admin adjustment",
+    });
+    assert.equal(freshRes.status, 200);
+    assert.equal(freshRes.json.result.stock, 12);
+    assert.equal(freshRes.json.result.delta, 9);
   });
 });

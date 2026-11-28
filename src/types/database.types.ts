@@ -123,6 +123,7 @@ export type Database = {
           created_at: string
           expires_at: string | null
           id: string
+          idempotency_key: string | null
           order_code: string
           paid_at: string | null
           payment_method: string
@@ -140,6 +141,7 @@ export type Database = {
           created_at?: string
           expires_at?: string | null
           id?: string
+          idempotency_key?: string | null
           order_code: string
           paid_at?: string | null
           payment_method: string
@@ -157,6 +159,7 @@ export type Database = {
           created_at?: string
           expires_at?: string | null
           id?: string
+          idempotency_key?: string | null
           order_code?: string
           paid_at?: string | null
           payment_method?: string
@@ -444,6 +447,16 @@ export type Database = {
         Args: { p_delta: number; p_reason?: string; p_user_id: string }
         Returns: Json
       }
+      admin_adjust_stock: {
+        Args: {
+          p_expected_stock?: number
+          p_new_min_stock: number
+          p_new_stock: number
+          p_note?: string
+          p_product_id: string
+        }
+        Returns: Json
+      }
       advance_order_status: {
         Args: { p_new_status: string; p_order_id: string }
         Returns: Json
@@ -453,22 +466,42 @@ export type Database = {
         Returns: Json
       }
       confirm_order_payment: { Args: { p_order_id: string }; Returns: Json }
-      create_online_order: {
-        Args: {
-          p_items: Json
-          p_payment_method: string
-          p_pickup_note?: string
-        }
-        Returns: Json
-      }
-      create_pos_order: {
-        Args: {
-          p_items: Json
-          p_member_lookup?: string
-          p_payment_method: string
-        }
-        Returns: Json
-      }
+      create_online_order:
+        | {
+            Args: {
+              p_items: Json
+              p_payment_method: string
+              p_pickup_note?: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_idempotency_key: string
+              p_items: Json
+              p_payment_method: string
+              p_pickup_note: string
+            }
+            Returns: Json
+          }
+      create_pos_order:
+        | {
+            Args: {
+              p_items: Json
+              p_member_lookup?: string
+              p_payment_method: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_idempotency_key: string
+              p_items: Json
+              p_member_lookup: string
+              p_payment_method: string
+            }
+            Returns: Json
+          }
       current_user_role: { Args: never; Returns: string }
       expire_unpaid_orders: { Args: never; Returns: number }
     }
