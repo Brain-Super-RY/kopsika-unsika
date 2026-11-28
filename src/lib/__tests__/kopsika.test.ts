@@ -21,6 +21,7 @@ import {
   markQueuedPosOrderFailed,
   removeQueuedPosOrder,
 } from "../../features/pos/offlineQueue.ts";
+import { generateSalesPdf } from "../pdfReport.ts";
 
 describe("kopsika business logic", () => {
   it("formats Rupiah without spaces and with dot thousands separators", () => {
@@ -240,5 +241,33 @@ describe("kopsika business logic", () => {
       sufficient: false,
       change: 5000,
     });
+  });
+
+  it("generates valid multi-page %PDF-1.4 sales report binary with escaped ASCII", () => {
+    const sampleRows = Array.from({ length: 35 }, (_, i) => ({
+      orderCode: `KPS-261128-${100 + i}`,
+      createdAt: "28 Nov 2026 18.00 WIB",
+      customerName: i === 0 ? "Siti (A) \\ VIP" : `Mahasiswa ${i + 1}`,
+      channel: i % 2 === 0 ? "Toko Daring" : "Kasir POS",
+      paymentMethod: "QRIS",
+      totalAmount: 25000 + i * 1000,
+      status: "Dibayar",
+    }));
+
+    const bytes = generateSalesPdf(sampleRows, {
+      periodLabel: "2026-11-01 s.d. 2026-11-30",
+      generatedAt: "28 Nov 2026 18.30 WIB",
+      totalOmzet: 1470000,
+      totalPos: 700000,
+      totalOnline: 770000,
+      verifiedCount: 35,
+    });
+
+    const text = Buffer.from(bytes).toString("latin1");
+    assert.ok(text.startsWith("%PDF-1.4\n"));
+    assert.ok(text.trimEnd().endsWith("%%EOF"));
+    assert.ok(text.includes("/Count 2"));
+    assert.ok(text.includes("Siti \\(A\\) \\\\ VIP"));
+    assert.ok(text.includes("Halaman 2 / 2"));
   });
 });

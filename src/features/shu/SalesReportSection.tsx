@@ -28,7 +28,7 @@ export function SalesReportSection({
           </h2>
           <p className="font-body text-body-sm text-light-on-surface-variant">
             Filter rentang tanggal untuk mengunduh rekap penjualan koperasi
-            dalam format CSV.
+            dalam format CSV atau PDF.
           </p>
         </div>
 
@@ -58,13 +58,24 @@ export function SalesReportSection({
           <a
             href={`/api/admin/reports/export?from=${encodeURIComponent(
               fromDate
-            )}&to=${encodeURIComponent(toDate)}`}
+            )}&to=${encodeURIComponent(toDate)}&format=csv`}
+            className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-container font-label text-label-lg"
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              table_view
+            </span>
+            <span>Export CSV</span>
+          </a>
+          <a
+            href={`/api/admin/reports/export?from=${encodeURIComponent(
+              fromDate
+            )}&to=${encodeURIComponent(toDate)}&format=pdf`}
             className="inline-flex items-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded-lg bg-light-primary-container text-light-on-primary-container hover:bg-gold-brand font-label text-label-lg"
           >
             <span className="material-symbols-outlined text-[18px]">
-              download
+              picture_as_pdf
             </span>
-            <span>Export Laporan</span>
+            <span>Export PDF</span>
           </a>
         </div>
       </div>

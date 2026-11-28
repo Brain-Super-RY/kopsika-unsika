@@ -1,5 +1,8 @@
-import React from "react";
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/client";
 import { ORDER_STATUS_META, type OrderStatus } from "@/lib/constants";
 import { formatRupiah, formatShortDate } from "@/lib/utils";
 import { MobileShell } from "@/components/layout/MobileShell";
@@ -22,22 +25,129 @@ export interface OrderWithItems {
   }>;
 }
 
-export function OrderStatusView({ orders }: { orders: OrderWithItems[] }) {
+export function OrderStatusView({
+  orders: initialOrders,
+  userId,
+}: {
+  orders: OrderWithItems[];
+  userId: string;
+}) {
+  const [orders, setOrders] = useState<OrderWithItems[]>(initialOrders);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [realtimeReady, setRealtimeReady] = useState(false);
+  const [liveNotice, setLiveNotice] = useState<string | null>(null);
+
+  const refreshOrders = useCallback(async () => {
+    const supabase = createClient();
+    const { data } = await supabase
+      .from("orders")
+      .select(
+        "id, order_code, status, payment_method, total_amount, pickup_note, paid_at, created_at, order_items(id, product_name, quantity)"
+      )
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false });
+
+    if (data) {
+      setOrders(data as OrderWithItems[]);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`kopsika-buyer-orders-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "orders",
+          filter: `user_id=eq.${userId}`,
+        },
+        (payload) => {
+          if (payload.eventType === "UPDATE") {
+            const nextRow = payload.new as {
+              id?: string;
+              order_code?: string;
+              status?: OrderStatus;
+              paid_at?: string | null;
+            };
+            if (!nextRow?.id || !nextRow?.status) return;
+            setOrders((prev) => {
+              const exists = prev.some((o) => o.id === nextRow.id);
+              if (!exists) return prev;
+              return prev.map((o) =>
+                o.id === nextRow.id
+                  ? {
+                      ...o,
+                      status: nextRow.status ?? o.status,
+                      paid_at:
+                        nextRow.paid_at !== undefined
+                          ? nextRow.paid_at
+                          : o.paid_at,
+                    }
+                  : o
+              );
+            });
+            const label =
+              ORDER_STATUS_META[nextRow.status]?.label ?? nextRow.status;
+            if (nextRow.order_code) {
+              setLiveNotice(
+                `Status #${nextRow.order_code} diperbarui menjadi ${label}.`
+              );
+            }
+            return;
+          }
+          void refreshOrders();
+        }
+      )
+      .subscribe((status) => {
+        setRealtimeReady(status === "SUBSCRIBED");
+      });
+
+    const handleVisible = () => {
+      if (document.visibilityState === "visible") {
+        void refreshOrders();
+      }
+    };
+    window.addEventListener("focus", handleVisible);
+    document.addEventListener("visibilitychange", handleVisible);
+
+    return () => {
+      window.removeEventListener("focus", handleVisible);
+      document.removeEventListener("visibilitychange", handleVisible);
+      void supabase.removeChannel(channel);
+    };
+  }, [userId, refreshOrders]);
+
   const activeOrder =
-    orders.find(
-      (o) => o.status !== "selesai" && o.status !== "dibatalkan"
-    ) ?? orders[0];
+    (selectedOrderId
+      ? orders.find((o) => o.id === selectedOrderId)
+      : undefined) ??
+    orders.find((o) => o.status !== "selesai" && o.status !== "dibatalkan") ??
+    orders[0];
+
   const otherOrders = activeOrder
     ? orders.filter((o) => o.id !== activeOrder.id)
     : [];
 
   return (
     <MobileShell activeTab="pesanan">
-      <header className="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-gutter-lg py-gutter-md flex items-center justify-between">
+      <header className="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-gutter-lg py-gutter-md flex items-center justify-between gap-2">
         <div>
-          <h1 className="font-headline text-headline-lg-mobile text-light-on-surface">
-            Status Pesanan
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="font-headline text-headline-lg-mobile text-light-on-surface">
+              Status Pesanan
+            </h1>
+            {realtimeReady ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-[11px]">
+                <span className="material-symbols-outlined text-[12px]">
+                  sync
+                </span>
+                <span>Real-Time</span>
+              </span>
+            ) : null}
+          </div>
           {activeOrder ? (
             <span className="font-mono text-mono-md text-light-on-surface-variant">
               #{activeOrder.order_code}
@@ -46,13 +156,27 @@ export function OrderStatusView({ orders }: { orders: OrderWithItems[] }) {
         </div>
         <Link
           href="/katalog"
-          className="font-label text-label-md text-light-primary hover:underline"
+          className="font-label text-label-md text-light-primary hover:underline shrink-0"
         >
           Belanja Lagi
         </Link>
       </header>
 
       <main className="px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg">
+        {liveNotice ? (
+          <div className="rounded-lg bg-success-container text-on-success-container px-gutter-md py-gutter-sm font-body text-body-sm flex items-center justify-between gap-2">
+            <span>{liveNotice}</span>
+            <button
+              type="button"
+              onClick={() => setLiveNotice(null)}
+              aria-label="Tutup notifikasi"
+              className="text-xs underline shrink-0"
+            >
+              Tutup
+            </button>
+          </div>
+        ) : null}
+
         {!activeOrder ? (
           <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
             <span className="material-symbols-outlined text-[44px] text-light-outline">
@@ -132,7 +256,11 @@ export function OrderStatusView({ orders }: { orders: OrderWithItems[] }) {
                       key={o.id}
                       className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md"
                     >
-                      <div className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOrderId(o.id)}
+                        className="min-w-0 text-left flex-1 hover:opacity-80 transition-opacity"
+                      >
                         <span className="font-mono text-mono-md text-light-on-surface-variant block">
                           #{o.order_code}
                         </span>
@@ -143,7 +271,7 @@ export function OrderStatusView({ orders }: { orders: OrderWithItems[] }) {
                           {formatShortDate(o.created_at)} •{" "}
                           {formatRupiah(o.total_amount)}
                         </span>
-                      </div>
+                      </button>
                       <div className="flex flex-col items-end gap-1 shrink-0">
                         <StatusBadge label={meta.label} tone={meta.tone} />
                         {o.status === "menunggu_pembayaran" ? (

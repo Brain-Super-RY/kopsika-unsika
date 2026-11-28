@@ -542,6 +542,21 @@ describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
         .get("content-disposition")
         ?.includes('filename="laporan-penjualan-kopsika-all-now.csv"')
     );
+
+    const pdfAdminRes = await fetch(
+      `${BASE_URL}/api/admin/reports/export?format=pdf`,
+      { headers: { cookie: adminCookie } }
+    );
+    assert.equal(pdfAdminRes.status, 200);
+    assert.equal(pdfAdminRes.headers.get("content-type"), "application/pdf");
+    const pdfBuf = Buffer.from(await pdfAdminRes.arrayBuffer());
+    assert.ok(pdfBuf.toString("latin1", 0, 8).startsWith("%PDF-1.4"));
+
+    const pdfKasirRes = await fetch(
+      `${BASE_URL}/api/admin/reports/export?format=pdf`,
+      { headers: { cookie: kasirCookie } }
+    );
+    assert.equal(pdfKasirRes.status, 403);
   });
 
   it("validates admin-only product image upload using magic bytes", async () => {
