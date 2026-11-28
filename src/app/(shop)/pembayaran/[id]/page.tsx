@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { MobileShell } from "@/components/layout/MobileShell";
 import {
   PaymentClient,
+  type PaymentGatewayInfo,
   type PaymentOrder,
 } from "@/features/payments/PaymentClient";
 
@@ -59,5 +60,18 @@ export default async function PembayaranPage({
     notFound();
   }
 
-  return <PaymentClient initialOrder={data as PaymentOrder} />;
+  const { data: paymentRow } = await supabase
+    .from("payments")
+    .select("provider, gateway_ref, invoice_url, status")
+    .eq("order_id", id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  return (
+    <PaymentClient
+      initialOrder={data as PaymentOrder}
+      initialPayment={(paymentRow as PaymentGatewayInfo | null) ?? null}
+    />
+  );
 }

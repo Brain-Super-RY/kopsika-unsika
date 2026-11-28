@@ -1,6 +1,14 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import {
+  createAdminClient,
+  isAdminClientConfigured,
+} from "@/lib/supabase/admin";
+import {
+  parseXenditWebhookPayload,
+  verifyXenditWebhookToken,
+} from "@/features/payments/xendit";
 import { isConflictMessage, isValidUuid } from "@/lib/server-validation";
 
 function matchesWebhookSecret(provided: string | null, expected: string): boolean {
@@ -11,6 +19,75 @@ function matchesWebhookSecret(provided: string | null, expected: string): boolea
 }
 
 export async function POST(request: NextRequest) {
+  let body: Record<string, unknown>;
+  try {
+    const raw = (await request.json()) as unknown;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+      return NextResponse.json(
+        { error: "Payload JSON tidak valid." },
+        { status: 400 }
+      );
+    }
+    body = raw as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { error: "Payload JSON tidak valid." },
+      { status: 400 }
+    );
+  }
+
+  // Path A: Xendit Server-to-Server Webhook (x-callback-token + external_id)
+  const xenditTokenHeader = request.headers.get("x-callback-token");
+  const isXenditRequest =
+    xenditTokenHeader !== null ||
+    ("external_id" in body && !("order_id" in body));
+
+  if (isXenditRequest) {
+    const expectedToken = process.env.XENDIT_WEBHOOK_TOKEN?.trim();
+    if (!expectedToken) {
+      return NextResponse.json(
+        { error: "XENDIT_WEBHOOK_TOKEN belum dikonfigurasi pada server." },
+        { status: 503 }
+      );
+    }
+
+    if (!verifyXenditWebhookToken(xenditTokenHeader, expectedToken)) {
+      return NextResponse.json(
+        { error: "Webhook verification token Xendit tidak valid." },
+        { status: 401 }
+      );
+    }
+
+    const parsed = parseXenditWebhookPayload(body);
+    if (!parsed.ok) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+
+    if (!isAdminClientConfigured()) {
+      return NextResponse.json(
+        { error: "SUPABASE_SERVICE_ROLE_KEY belum dikonfigurasi untuk webhook." },
+        { status: 503 }
+      );
+    }
+
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("webhook_handle_order_payment", {
+      p_order_id: parsed.orderId,
+      p_status: parsed.status,
+      p_gateway_ref: parsed.gatewayRef,
+    });
+
+    if (error) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: isConflictMessage(error.message) ? 409 : 400 }
+      );
+    }
+
+    return NextResponse.json({ ok: true, provider: "xendit", result: data });
+  }
+
+  // Path B: Authenticated Simulation / Staff Confirmation / Expiry Sweep
   const supabase = await createClient();
   const {
     data: { user },
@@ -36,16 +113,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let body: { order_id?: unknown; status?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Payload JSON tidak valid." },
-      { status: 400 }
-    );
-  }
-
   const orderId = body.order_id;
   const targetStatus =
     typeof body.status === "string" ? body.status.trim() : "";
@@ -58,7 +125,6 @@ export async function POST(request: NextRequest) {
   }
 
   if (targetStatus === "paid") {
-    // shortcut: campus simulation allows buyer self-confirm until PAYMENT_WEBHOOK_SECRET is configured for Midtrans/Xendit.
     const webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET;
     if (webhookSecret) {
       const isStaff = actor.role === "kasir" || actor.role === "admin";

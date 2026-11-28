@@ -21,7 +21,29 @@ export interface PaymentOrder {
   created_at: string;
 }
 
-export function PaymentClient({ initialOrder }: { initialOrder: PaymentOrder }) {
+export interface PaymentGatewayInfo {
+  provider: string;
+  gateway_ref: string | null;
+  invoice_url: string | null;
+  status: string;
+}
+
+function isSafeHttpsUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function PaymentClient({
+  initialOrder,
+  initialPayment = null,
+}: {
+  initialOrder: PaymentOrder;
+  initialPayment?: PaymentGatewayInfo | null;
+}) {
   const router = useRouter();
   const [order, setOrder] = useState<PaymentOrder>(initialOrder);
   const [secondsLeft, setSecondsLeft] = useState<number>(() => {
@@ -76,6 +98,53 @@ export function PaymentClient({ initialOrder }: { initialOrder: PaymentOrder }) 
       active = false;
     };
   }, [order.id, order.status, secondsLeft]);
+
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`kopsika-order-payment-${order.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "orders",
+          filter: `id=eq.${order.id}`,
+        },
+        (payload) => {
+          const nextRow = payload.new as Partial<PaymentOrder>;
+          if (!nextRow?.status) return;
+          setOrder((prev) => ({
+            ...prev,
+            status: nextRow.status ?? prev.status,
+            points_earned:
+              typeof nextRow.points_earned === "number"
+                ? nextRow.points_earned
+                : prev.points_earned,
+          }));
+          if (nextRow.status === "dibayar") {
+            setMsg(
+              `Pembayaran terverifikasi! Anda mendapatkan +${
+                nextRow.points_earned ?? 0
+              } Poin.`
+            );
+            setTimeout(() => {
+              router.push("/pesanan");
+              router.refresh();
+            }, 900);
+          } else if (nextRow.status === "dibatalkan") {
+            setErr(
+              "Batas waktu pembayaran habis. Pesanan dibatalkan dan stok dikembalikan."
+            );
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [order.id, router]);
 
   const mins = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
   const secs = String(secondsLeft % 60).padStart(2, "0");
@@ -148,6 +217,9 @@ export function PaymentClient({ initialOrder }: { initialOrder: PaymentOrder }) 
 
   const meta = ORDER_STATUS_META[order.status];
   const isWaiting = order.status === "menunggu_pembayaran";
+  const hasXenditCheckout =
+    initialPayment?.provider === "xendit" &&
+    isSafeHttpsUrl(initialPayment.invoice_url);
 
   return (
     <MobileShell hideBottomNav>
@@ -209,7 +281,17 @@ export function PaymentClient({ initialOrder }: { initialOrder: PaymentOrder }) 
         ) : null}
 
         <section className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-xl flex flex-col items-center text-center gap-gutter-md">
-          <StatusBadge label={meta.label} tone={meta.tone} />
+          <div className="flex flex-wrap items-center justify-center gap-gutter-xs">
+            <StatusBadge label={meta.label} tone={meta.tone} />
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant border border-light-outline-variant font-label text-label-sm">
+              <span className="material-symbols-outlined text-[14px]">
+                {hasXenditCheckout ? "verified_user" : "science"}
+              </span>
+              <span>
+                {hasXenditCheckout ? "Xendit Sandbox" : "Simulasi Kampus"}
+              </span>
+            </span>
+          </div>
 
           <div>
             <p className="font-mono text-mono-md text-light-on-surface-variant">
@@ -219,6 +301,26 @@ export function PaymentClient({ initialOrder }: { initialOrder: PaymentOrder }) 
               {formatRupiah(order.total_amount)}
             </p>
           </div>
+
+          {isWaiting && hasXenditCheckout && initialPayment?.invoice_url ? (
+            <div className="w-full flex flex-col gap-gutter-xs">
+              <a
+                href={initialPayment.invoice_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-gutter-md px-gutter-lg rounded-lg bg-light-primary text-light-on-primary hover:bg-light-on-primary-container font-label text-label-lg transition-colors duration-120 flex items-center justify-center gap-gutter-xs"
+              >
+                <span className="material-symbols-outlined text-[18px]">
+                  open_in_new
+                </span>
+                <span>Bayar di Xendit Checkout</span>
+              </a>
+              <p className="font-body text-body-xs text-light-on-surface-variant">
+                Setelah membayar di halaman Xendit, status pesanan di sini akan
+                diperbarui otomatis secara real-time.
+              </p>
+            </div>
+          ) : null}
 
           <div className="p-gutter-md rounded-md bg-light-surface-container-lowest border border-light-outline-variant">
             <QrCodeSvg value={qrPayload} size={208} />

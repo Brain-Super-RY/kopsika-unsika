@@ -589,4 +589,42 @@ describe("Kopsika Backend API, RBAC, and Buyer-vs-Cashier Concurrency", () => {
     assert.ok(uploadJson.path.startsWith("products/"));
     uploadedImagePath = uploadJson.path as string;
   });
+
+  it("rejects forged Xendit webhook tokens and blocks direct RPC webhook execution", async () => {
+    const forgedWebhook = await fetch(`${BASE_URL}/api/payments/callback`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-callback-token": "forged-token-should-fail",
+      },
+      body: JSON.stringify({
+        id: "inv_forged",
+        external_id: "5f4866ee-703b-4b24-aa56-d495a317ace2",
+        status: "PAID",
+      }),
+    });
+    assert.ok([401, 503].includes(forgedWebhook.status));
+
+    const anonClient = makeSupabaseClient();
+    const { error: anonWebhookErr } = await anonClient.rpc(
+      "webhook_handle_order_payment",
+      {
+        p_order_id: "5f4866ee-703b-4b24-aa56-d495a317ace2",
+        p_status: "paid",
+      }
+    );
+    assert.ok(anonWebhookErr, "anon must not execute webhook_handle_order_payment");
+
+    const { error: authWebhookErr } = await anggotaClient.rpc(
+      "webhook_handle_order_payment",
+      {
+        p_order_id: "5f4866ee-703b-4b24-aa56-d495a317ace2",
+        p_status: "paid",
+      }
+    );
+    assert.ok(
+      authWebhookErr,
+      "authenticated users must not execute webhook_handle_order_payment"
+    );
+  });
 });

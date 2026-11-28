@@ -9,6 +9,12 @@ import {
   isSafeImageUrl,
   isSafeNextPath,
 } from "../kopsika.ts";
+import {
+  isSafeCheckoutUrl,
+  mapXenditPaymentMethods,
+  parseXenditWebhookPayload,
+  verifyXenditWebhookToken,
+} from "../../features/payments/xendit.ts";
 
 describe("kopsika business logic", () => {
   it("formats Rupiah without spaces and with dot thousands separators", () => {
@@ -104,5 +110,47 @@ describe("kopsika business logic", () => {
     assert.equal(isSafeImageUrl("javascript:alert(1)"), false);
     assert.equal(isSafeImageUrl("data:image/svg+xml,<svg/>"), false);
     assert.equal(isSafeImageUrl("/images/../secret"), false);
+  });
+
+  it("maps Kopsika channels to Xendit methods and validates Xendit webhooks", () => {
+    assert.deepEqual(mapXenditPaymentMethods("QRIS"), ["QRIS"]);
+    assert.deepEqual(mapXenditPaymentMethods("GoPay"), ["QRIS"]);
+    assert.deepEqual(mapXenditPaymentMethods("ShopeePay"), ["SHOPEEPAY"]);
+    assert.equal(verifyXenditWebhookToken("secret-123", "secret-123"), true);
+    assert.equal(verifyXenditWebhookToken("wrong-token", "secret-123"), false);
+    assert.equal(verifyXenditWebhookToken(null, "secret-123"), false);
+
+    const paid = parseXenditWebhookPayload({
+      id: "inv_123",
+      external_id: "5f4866ee-703b-4b24-aa56-d495a317ace2",
+      status: "PAID",
+    });
+    assert.equal(paid.ok, true);
+    if (paid.ok) {
+      assert.equal(paid.status, "paid");
+      assert.equal(paid.gatewayRef, "inv_123");
+    }
+
+    const expired = parseXenditWebhookPayload({
+      id: "inv_124",
+      external_id: "5f4866ee-703b-4b24-aa56-d495a317ace2",
+      status: "EXPIRED",
+    });
+    assert.equal(expired.ok, true);
+    if (expired.ok) {
+      assert.equal(expired.status, "expired");
+    }
+
+    const badUuid = parseXenditWebhookPayload({
+      external_id: "not-a-uuid",
+      status: "PAID",
+    });
+    assert.equal(badUuid.ok, false);
+
+    assert.equal(
+      isSafeCheckoutUrl("https://checkout-staging.xendit.co/web/abc"),
+      true
+    );
+    assert.equal(isSafeCheckoutUrl("javascript:alert(1)"), false);
   });
 });

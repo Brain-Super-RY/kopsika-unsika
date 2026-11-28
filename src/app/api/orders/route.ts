@@ -1,6 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
+  createAdminClient,
+  isAdminClientConfigured,
+} from "@/lib/supabase/admin";
+import {
+  createXenditInvoice,
+  isXenditConfigured,
+} from "@/features/payments/xendit";
+import {
   isConflictMessage,
   validateOrderItems,
 } from "@/lib/server-validation";
@@ -120,5 +128,61 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  return NextResponse.json(data, { status: data.idempotent ? 200 : 201 });
+  let invoiceUrl: string | null = null;
+  let paymentProvider: "xendit" | "simulation" = "simulation";
+
+  if (isXenditConfigured() && !data.idempotent && typeof data.total_amount === "number") {
+    try {
+      const invoice = await createXenditInvoice({
+        orderId: data.order_id,
+        orderCode: String(data.order_code || data.order_id),
+        totalAmount: data.total_amount,
+        paymentMethod,
+        payerEmail: user.email,
+        origin: request.nextUrl.origin,
+      });
+      invoiceUrl = invoice.invoice_url;
+      paymentProvider = "xendit";
+
+      if (isAdminClientConfigured()) {
+        const admin = createAdminClient();
+        await admin
+          .from("payments")
+          .update({
+            provider: "xendit",
+            gateway_ref: invoice.id,
+            invoice_url: invoice.invoice_url,
+          })
+          .eq("order_id", data.order_id)
+          .eq("status", "pending");
+      }
+    } catch (gatewayErr) {
+      console.warn(
+        "[orders] Xendit invoice fallback ke simulasi:",
+        gatewayErr instanceof Error ? gatewayErr.message : gatewayErr
+      );
+    }
+  } else if (data.idempotent) {
+    const { data: existingPay } = await supabase
+      .from("payments")
+      .select("provider, invoice_url")
+      .eq("order_id", data.order_id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (existingPay?.invoice_url) {
+      invoiceUrl = existingPay.invoice_url;
+      paymentProvider =
+        existingPay.provider === "xendit" ? "xendit" : "simulation";
+    }
+  }
+
+  return NextResponse.json(
+    {
+      ...data,
+      invoice_url: invoiceUrl,
+      payment_provider: paymentProvider,
+    },
+    { status: data.idempotent ? 200 : 201 }
+  );
 }
