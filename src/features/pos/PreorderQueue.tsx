@@ -1,10 +1,25 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import { ORDER_STATUS_META, type OrderStatus } from "@/lib/constants";
 import { formatRupiah, formatShortDate } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import type { PreorderQueueItem } from "./types";
+
+type PreorderFilter =
+  | "semua"
+  | "dibayar"
+  | "diproses"
+  | "siap_diambil"
+  | "menunggu_pembayaran";
+
+const PREORDER_FILTERS: Array<{ key: PreorderFilter; label: string }> = [
+  { key: "semua", label: "Semua" },
+  { key: "dibayar", label: "Siap Diproses" },
+  { key: "diproses", label: "Diproses" },
+  { key: "siap_diambil", label: "Siap Diambil" },
+  { key: "menunggu_pembayaran", label: "Menunggu Bayar" },
+];
 
 export function PreorderQueue({
   preorders,
@@ -17,7 +32,32 @@ export function PreorderQueue({
   onRefresh: () => void;
   onAdvanceOrder: (orderId: string, nextStatus: OrderStatus) => void;
 }) {
+  const [statusFilter, setStatusFilter] = useState<PreorderFilter>("semua");
   const paidCount = preorders.filter((p) => p.status === "dibayar").length;
+
+  const countsByStatus = useMemo(() => {
+    const map: Record<PreorderFilter, number> = {
+      semua: preorders.length,
+      dibayar: 0,
+      diproses: 0,
+      siap_diambil: 0,
+      menunggu_pembayaran: 0,
+    };
+    for (const po of preorders) {
+      if (po.status in map) {
+        map[po.status as PreorderFilter] += 1;
+      }
+    }
+    return map;
+  }, [preorders]);
+
+  const filtered = useMemo(
+    () =>
+      statusFilter === "semua"
+        ? preorders
+        : preorders.filter((p) => p.status === statusFilter),
+    [preorders, statusFilter]
+  );
 
   return (
     <section className="flex flex-col gap-gutter-lg no-print">
@@ -45,13 +85,37 @@ export function PreorderQueue({
         </button>
       </div>
 
+      <div className="flex flex-wrap gap-gutter-xs">
+        {PREORDER_FILTERS.map((f) => {
+          const active = statusFilter === f.key;
+          return (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setStatusFilter(f.key)}
+              className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-sm border transition-colors duration-120 tabular-nums ${
+                active
+                  ? "bg-light-primary text-light-on-primary border-light-primary"
+                  : "bg-light-surface-container-lowest text-light-on-surface-variant border-light-outline-variant hover:bg-light-secondary-container"
+              }`}
+            >
+              {f.label} ({countsByStatus[f.key]})
+            </button>
+          );
+        })}
+      </div>
+
       {preorders.length === 0 ? (
         <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">
           Semua pesanan toko daring telah selesai diproses.
         </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">
+          Tidak ada pesanan pada filter status ini.
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
-          {preorders.map((po) => {
+          {filtered.map((po) => {
             const meta = ORDER_STATUS_META[po.status];
             return (
               <article

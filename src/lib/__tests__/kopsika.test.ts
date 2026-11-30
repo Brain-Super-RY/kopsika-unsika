@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildWibTrendDays,
   calculatePoints,
   calculateProportionalShu,
   formatRupiah,
@@ -474,5 +475,14 @@ describe("kopsika business logic", () => {
       from: "2028-03-01",
       to: "2028-03-31",
     });
+  });
+
+  it("builds 7-day WIB trend keys and labels without UTC midnight drift", () => {
+    // 2026-11-29T18:30:00Z is 2026-11-30 01:30 WIB (Monday), still Sunday in UTC
+    const wibMidnightOverlap = new Date("2026-11-29T18:30:00Z");
+    const days = buildWibTrendDays(wibMidnightOverlap, 7);
+    assert.equal(days.length, 7);
+    assert.deepEqual(days[0], { key: "2026-11-24", label: "Sel" });
+    assert.deepEqual(days[6], { key: "2026-11-30", label: "Sen" });
   });
 });

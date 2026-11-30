@@ -75,6 +75,7 @@ export function MemberPortalClient({
   const [reqErr, setReqErr] = useState<string | null>(null);
 
   const initials = getInitials(currentProfile.full_name, "KP");
+  const isMemberEligible = currentProfile.role !== "pelanggan";
 
   async function handleLogout() {
     clearAllClientCartData();
@@ -249,19 +250,21 @@ export function MemberPortalClient({
             </div>
           </div>
 
-          <div className="rounded-lg bg-light-on-primary-container/30 px-gutter-md py-gutter-sm flex items-center justify-between">
-            <div>
-              <span className="font-body text-body-sm text-light-on-primary block">
-                Total Poin Koperasi
-              </span>
-              <span className="font-headline text-headline-md text-light-on-primary tabular-nums">
-                {currentProfile.points_balance.toLocaleString("id-ID")} Poin
+          {isMemberEligible ? (
+            <div className="rounded-lg bg-light-on-primary-container/30 px-gutter-md py-gutter-sm flex items-center justify-between">
+              <div>
+                <span className="font-body text-body-sm text-light-on-primary block">
+                  Total Poin Koperasi
+                </span>
+                <span className="font-headline text-headline-md text-light-on-primary tabular-nums">
+                  {currentProfile.points_balance.toLocaleString("id-ID")} Poin
+                </span>
+              </div>
+              <span className="material-symbols-outlined text-[28px] text-gold-bright">
+                stars
               </span>
             </div>
-            <span className="material-symbols-outlined text-[28px] text-gold-bright">
-              stars
-            </span>
-          </div>
+          ) : null}
         </section>
 
         {currentProfile.role === "pelanggan" ? (
@@ -460,15 +463,21 @@ export function MemberPortalClient({
         <div
           role="tablist"
           aria-label="Menu Portal Anggota"
-          className="grid grid-cols-4 gap-gutter-xs p-gutter-xs rounded-lg bg-light-surface-container-low border border-light-outline-variant"
+          className={`grid gap-gutter-xs p-gutter-xs rounded-lg bg-light-surface-container-low border border-light-outline-variant ${
+            isMemberEligible ? "grid-cols-4" : "grid-cols-2"
+          }`}
         >
-          {(
-            [
-              { key: "riwayat", label: "Riwayat" },
-              { key: "poin", label: "Poin" },
-              { key: "shu", label: "SHU" },
-              { key: "pengaturan", label: "Pengaturan" },
-            ] as const
+          {(isMemberEligible
+            ? ([
+                { key: "riwayat", label: "Riwayat" },
+                { key: "poin", label: "Poin" },
+                { key: "shu", label: "SHU" },
+                { key: "pengaturan", label: "Pengaturan" },
+              ] as const)
+            : ([
+                { key: "riwayat", label: "Riwayat" },
+                { key: "pengaturan", label: "Pengaturan" },
+              ] as const)
           ).map((t) => {
             const active = tab === t.key;
             return (
@@ -490,7 +499,7 @@ export function MemberPortalClient({
           })}
         </div>
 
-        {tab === "riwayat" || tab === "shu" ? (
+        {isMemberEligible && (tab === "riwayat" || tab === "shu") ? (
           <MemberShuChart shuHistory={shuHistory} />
         ) : null}
 
@@ -537,7 +546,7 @@ export function MemberPortalClient({
           </section>
         ) : null}
 
-        {tab === "poin" ? (
+        {isMemberEligible && tab === "poin" ? (
           <section className="flex flex-col gap-gutter-md">
             <h3 className="font-title text-title-md text-light-on-surface">
               Mutasi Poin Anggota

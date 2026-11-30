@@ -28,6 +28,7 @@ export {
   formatShortDate,
   formatTimeWib,
   generateSalesCsv,
+  buildWibTrendDays,
   getCurrentWibYear,
   getDefaultReportDateRange,
   getInitials,

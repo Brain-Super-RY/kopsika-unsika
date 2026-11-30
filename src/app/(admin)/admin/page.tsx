@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { ORDER_STATUS_META, type OrderStatus } from "@/lib/constants";
-import { formatRupiah } from "@/lib/utils";
+import { buildWibTrendDays, formatRupiah } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import {
   DashboardTrendChart,
@@ -11,13 +11,18 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const DAY_LABELS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
-
 export default async function AdminDashboardPage() {
   const supabase = await createClient();
+  const now = new Date();
+  const eightDaysAgoIso = new Date(
+    now.getTime() - 8 * 86_400_000
+  ).toISOString();
 
   const [
-    { data: allOrders },
+    { data: recentOrders },
+    { data: weekOrders },
+    { count: activePreordersCount },
+    { count: readyPickupCount },
     { data: products },
     { count: activeMembersCount },
   ] = await Promise.all([
@@ -27,8 +32,31 @@ export default async function AdminDashboardPage() {
         "id, order_code, channel, status, payment_method, total_amount, created_at, profiles:user_id(full_name)"
       )
       .order("created_at", { ascending: false })
-      .limit(100),
-    supabase.from("products").select("id, stock, min_stock, is_preorder"),
+      .limit(10),
+    supabase
+      .from("orders")
+      .select("total_amount, created_at")
+      .in("status", ["dibayar", "diproses", "siap_diambil", "selesai"])
+      .gte("created_at", eightDaysAgoIso),
+    supabase
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("channel", "online")
+      .in("status", [
+        "menunggu_pembayaran",
+        "dibayar",
+        "diproses",
+        "siap_diambil",
+      ]),
+    supabase
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("channel", "online")
+      .eq("status", "siap_diambil"),
+    supabase
+      .from("products")
+      .select("id, stock, min_stock, is_preorder")
+      .eq("is_active", true),
     supabase
       .from("profiles")
       .select("id", { count: "exact", head: true })
@@ -36,56 +64,33 @@ export default async function AdminDashboardPage() {
       .eq("is_active", true),
   ]);
 
-  const orders = allOrders ?? [];
-  const todayKey = new Intl.DateTimeFormat("en-CA", {
+  const wibFormatter = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
-  }).format(new Date());
+  });
+  const todayKey = wibFormatter.format(now);
+  const dailyTotals = new Map<string, number>();
 
-  const paidStatuses = new Set(["dibayar", "diproses", "siap_diambil", "selesai"]);
+  for (const o of weekOrders ?? []) {
+    const oKey = wibFormatter.format(new Date(o.created_at));
+    dailyTotals.set(oKey, (dailyTotals.get(oKey) ?? 0) + o.total_amount);
+  }
 
-  const todaySales = orders
-    .filter((o) => {
-      const dKey = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Jakarta",
-      }).format(new Date(o.created_at));
-      return dKey === todayKey && paidStatuses.has(o.status);
-    })
-    .reduce((sum, o) => sum + o.total_amount, 0);
-
-  const activePreorders = orders.filter(
-    (o) =>
-      o.channel === "online" &&
-      ["menunggu_pembayaran", "dibayar", "diproses", "siap_diambil"].includes(
-        o.status
-      )
-  ).length;
-  const readyPickup = orders.filter((o) => o.status === "siap_diambil").length;
+  const todaySales = dailyTotals.get(todayKey) ?? 0;
+  const activePreorders = activePreordersCount ?? 0;
+  const readyPickup = readyPickupCount ?? 0;
 
   const lowStockCount = (products ?? []).filter(
     (p) => !p.is_preorder && p.stock <= p.min_stock
   ).length;
 
-  const now = new Date();
-  const buckets: TrendBucket[] = Array.from({ length: 7 }, (_, idx) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() - (6 - idx));
-    const key = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Jakarta",
-    }).format(d);
-    const label = DAY_LABELS[d.getDay()];
-    const total = orders
-      .filter((o) => {
-        const ok = paidStatuses.has(o.status);
-        const oKey = new Intl.DateTimeFormat("en-CA", {
-          timeZone: "Asia/Jakarta",
-        }).format(new Date(o.created_at));
-        return ok && oKey === key;
-      })
-      .reduce((s, o) => s + o.total_amount, 0);
-    return { key, label, total };
-  });
+  const buckets: TrendBucket[] = buildWibTrendDays(now, 7).map((day) => ({
+    key: day.key,
+    label: day.label,
+    total: dailyTotals.get(day.key) ?? 0,
+  }));
 
   const weekTotal = buckets.reduce((s, b) => s + b.total, 0);
+  const latestOrders = recentOrders ?? [];
 
   return (
     <>
@@ -199,7 +204,7 @@ export default async function AdminDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-light-outline-variant">
-              {orders.slice(0, 10).map((o: Record<string, unknown>) => {
+              {latestOrders.map((o: Record<string, unknown>) => {
                 const st = o.status as OrderStatus;
                 const meta = ORDER_STATUS_META[st];
                 const prof = o.profiles as { full_name?: string } | null;

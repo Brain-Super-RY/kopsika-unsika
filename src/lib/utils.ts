@@ -218,3 +218,32 @@ export function getDefaultReportDateRange(now: Date = new Date()): {
     to: `${yearStr}-${monthStr}-${String(lastDay).padStart(2, "0")}`,
   };
 }
+
+const WIB_DAY_LABELS = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+
+export function buildWibTrendDays(
+  now: Date = new Date(),
+  days = 7
+): Array<{ key: string; label: string }> {
+  const wibYmd = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const [y, m, d] = wibYmd.split("-").map(Number);
+  const baseUtcMs = Date.UTC(y, m - 1, d);
+  const safeDays = Math.max(1, days);
+
+  return Array.from({ length: safeDays }, (_, idx) => {
+    const offset = -(safeDays - 1 - idx);
+    const dt = new Date(baseUtcMs + offset * 86_400_000);
+    const yy = dt.getUTCFullYear();
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const dd = String(dt.getUTCDate()).padStart(2, "0");
+    return {
+      key: `${yy}-${mm}-${dd}`,
+      label: WIB_DAY_LABELS[dt.getUTCDay()],
+    };
+  });
+}

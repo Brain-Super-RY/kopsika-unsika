@@ -271,7 +271,10 @@ export function PosClient({
   }, [products, searchQuery]);
 
   const lowStockProducts = useMemo(
-    () => products.filter((p) => p.stock <= p.min_stock),
+    () =>
+      products.filter(
+        (p) => p.is_active && !p.is_preorder && p.stock <= p.min_stock
+      ),
     [products]
   );
 
