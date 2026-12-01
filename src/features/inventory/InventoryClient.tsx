@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Panel Admin Inventaris (`/admin/inventaris`) untuk CRUD produk, unggah foto ke
+ * Supabase Storage, penyesuaian stok dengan optimistic locking, dan log audit stok.
+ */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";

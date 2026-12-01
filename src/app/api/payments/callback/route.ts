@@ -1,3 +1,9 @@
+/**
+ * POST /api/payments/callback
+ * Menangani dua jalur pembaruan status pembayaran:
+ * 1) Webhook resmi Xendit (`x-callback-token` terverifikasi `timingSafeEqual`).
+ * 2) Trigger simulasi Sandbox dari UI saat tombol konfirmasi/kedaluwarsa ditekan.
+ */
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";

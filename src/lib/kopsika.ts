@@ -1,3 +1,7 @@
+/**
+ * Barrel export untuk konstanta domain, tipe data, dan helper utilitas
+ * Kopsika Platform (re-export dari `constants.ts` dan `utils.ts`).
+ */
 export {
   APPAREL_SIZES,
   DEMO_ACCOUNTS,
@@ -20,6 +24,10 @@ export type {
   UserRole,
 } from "./constants.ts";
 
+/**
+ * Barrel export untuk konstanta domain, tipe data, dan helper utilitas
+ * Kopsika Platform (re-export dari `constants.ts` dan `utils.ts`).
+ */
 export {
   calculatePoints,
   calculateProportionalShu,

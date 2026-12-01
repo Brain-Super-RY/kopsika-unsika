@@ -1,3 +1,7 @@
+/**
+ * Membuat Supabase client untuk Server Components dan API Route Handlers
+ * dengan sinkronisasi cookie sesi HTTP-only melalui `next/headers`.
+ */
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "./config";

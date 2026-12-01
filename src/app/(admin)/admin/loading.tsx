@@ -1,3 +1,6 @@
+/**
+ * Skeleton loading state otomatis Next.js untuk seluruh halaman di bawah /admin/*.
+ */
 import React from "react";
 
 export default function AdminLoading() {

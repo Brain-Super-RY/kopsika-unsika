@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Panel pembayaran POS Kasir untuk memilih metode Tunai/QRIS, menghitung kembalian, dan menyelesaikan transaksi.
+ */
 import React from "react";
 import { formatRupiah } from "@/lib/utils";
 import { calculateCashChange } from "./offlineQueue";

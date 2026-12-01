@@ -1,3 +1,7 @@
+/**
+ * Halaman Portal Akun (/akun).
+ * Memvalidasi sesi user lalu memuat profil, riwayat pesanan, riwayat poin, estimasi SHU, dan status pengajuan aktivasi anggota.
+ */
 import React from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";

@@ -1,3 +1,8 @@
+/**
+ * Helper penyimpanan keranjang di `localStorage` dan fungsi rekonsiliasi item
+ * terhadap data produk terbaru dari Supabase (hapus produk nonaktif/habis,
+ * perbarui harga, dan clamp qty ke stok tersedia).
+ */
 export interface CartItem {
   productId: string;
   sku: string;

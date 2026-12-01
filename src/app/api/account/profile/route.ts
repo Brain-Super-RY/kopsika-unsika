@@ -1,3 +1,8 @@
+/**
+ * PATCH /api/account/profile
+ * Memperbarui data profil mandiri pengguna (`full_name`, `nim`, `phone`)
+ * tanpa mengizinkan perubahan `role`, `points_balance`, atau `is_active`.
+ */
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { validateProfileUpdate } from "@/lib/server-validation";

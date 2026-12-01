@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Tabel riwayat mutasi stok (inventory_logs) untuk memantau setiap penjualan, restock, penyesuaian, dan pembatalan.
+ */
 import React, { useMemo, useState } from "react";
 import { formatShortDate, formatTimeWib } from "@/lib/utils";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";

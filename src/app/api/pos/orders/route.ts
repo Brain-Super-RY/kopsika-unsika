@@ -1,3 +1,9 @@
+/**
+ * POST /api/pos/orders
+ * Mencatat transaksi kasir gerai (POS) dengan metode Tunai/QRIS melalui RPC
+ * `create_pos_order` yang mengunci stok secara atomik dan memberi poin jika
+ * pembeli teridentifikasi sebagai anggota koperasi.
+ */
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {

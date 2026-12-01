@@ -1,3 +1,8 @@
+/**
+ * Middleware / Proxy Next.js untuk menjaga sesi Supabase Auth tetap segar
+ * dan menegakkan proteksi rute berbasis peran (`kasir`, `admin`) serta
+ * mewajibkan login pada halaman terproteksi (`/keranjang`, `/pesanan`, `/akun`).
+ */
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/lib/supabase/config";

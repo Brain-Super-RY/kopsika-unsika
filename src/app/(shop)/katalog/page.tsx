@@ -1,3 +1,7 @@
+/**
+ * Halaman Katalog Produk (/katalog).
+ * Mengambil seluruh produk aktif dari tabel products secara SSR (orce-dynamic) untuk ditampilkan di CatalogView.
+ */
 import React from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { Product } from "@/lib/constants";

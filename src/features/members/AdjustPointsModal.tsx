@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Modal admin untuk menambah atau mengoreksi poin loyalitas anggota beserta catatan alasan penyesuaian.
+ */
 import React from "react";
 import type { Profile } from "@/lib/constants";
 

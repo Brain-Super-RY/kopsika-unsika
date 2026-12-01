@@ -1,3 +1,6 @@
+/**
+ * Komponen struk thermal POS (mendukung lebar kertas 58mm dan 80mm) untuk dicetak langsung dari browser kasir.
+ */
 import React from "react";
 import { formatRupiah, formatShortDate, formatTimeWib } from "@/lib/utils";
 import type { ReceiptData, ReceiptPaperWidth } from "./types";

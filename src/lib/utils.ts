@@ -1,3 +1,8 @@
+/**
+ * Fungsi murni (pure functions) untuk format Rupiah, perhitungan poin
+ * (1 poin per Rp10.000), pembagian SHU proporsional, generator CSV aman,
+ * sanitasi URL, dan helper zona waktu WIB (Asia/Jakarta).
+ */
 import type {
   SalesCsvRow,
   ShuAllocationResult,

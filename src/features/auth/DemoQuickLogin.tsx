@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Panel tombol login cepat akun demo (Admin, Kasir, Anggota, Pelanggan) untuk pengujian dan demonstrasi proyek.
+ */
 import React from "react";
 import { DEMO_ACCOUNTS } from "@/lib/constants";
 

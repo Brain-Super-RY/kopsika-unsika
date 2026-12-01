@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Panel daftar produk berstok menipis atau habis agar kasir dapat segera melapor ke admin untuk restock.
+ */
 import React from "react";
 import type { Product } from "@/lib/constants";
 import { StatusBadge } from "@/components/ui/StatusBadge";

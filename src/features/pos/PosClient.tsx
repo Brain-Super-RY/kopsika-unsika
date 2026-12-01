@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * Antarmuka Kasir POS (`/kasir`) untuk transaksi gerai fisik, identifikasi
+ * anggota, antrean pesanan pre-order, notifikasi suara pesanan online dibayar
+ * secara realtime, serta antrean sinkronisasi offline.
+ */
 import React, {
   useCallback,
   useEffect,

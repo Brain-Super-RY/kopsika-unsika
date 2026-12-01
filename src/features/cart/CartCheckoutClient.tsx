@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * Halaman Keranjang & Checkout (`/keranjang`).
+ * Menyinkronkan keranjang dengan produk terbaru dari DB, mengirim order ke
+ * `POST /api/orders` dengan idempotency key, lalu mengarahkan ke `/pembayaran/[id]`.
+ */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

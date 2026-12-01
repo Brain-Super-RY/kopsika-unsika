@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Form pendaftaran akun baru (otomatis mendapat role awal pelanggan) dengan validasi NIM dan kata sandi.
+ */
 import React, { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { isDemoLoginEnabled } from "@/lib/constants";

@@ -1,3 +1,7 @@
+/**
+ * Integrasi payment gateway Xendit (mode Sandbox) untuk pembuatan QRIS / Invoice,
+ * simulasi pembayaran Sandbox, dan verifikasi webhook `x-callback-token`.
+ */
 import { timingSafeEqual } from "node:crypto";
 import { isValidUuid } from "../../lib/server-validation.ts";
 

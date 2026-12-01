@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Tampilan container autentikasi (/login) yang menggabungkan tab Masuk (LoginForm), Daftar (RegisterForm), dan DemoQuickLogin.
+ */
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";

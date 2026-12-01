@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Tampilan pemulihan & penggantian kata sandi via email reset atau pembaruan langsung bagi user yang sudah login.
+ */
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";

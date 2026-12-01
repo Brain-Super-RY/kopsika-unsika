@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * Tampilan Beranda & Katalog Toko Daring (`/` dan `/katalog`).
+ * Menerima produk awal dari Server Component lalu berlangganan Supabase Realtime
+ * pada tabel `products` agar perubahan stok dan harga langsung tampil live.
+ */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

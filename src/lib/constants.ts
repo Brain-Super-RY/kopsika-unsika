@@ -1,3 +1,7 @@
+/**
+ * Konstanta domain Kopsika (peran pengguna, kategori produk, status pesanan,
+ * opsi kanal pembayaran, akun demo sandbox) beserta interface TypeScript inti.
+ */
 export type UserRole = "pelanggan" | "anggota" | "kasir" | "admin";
 export type ProductCategory = "ATK" | "Merchandise" | "Kebutuhan Kuliah";
 export type OrderStatus =

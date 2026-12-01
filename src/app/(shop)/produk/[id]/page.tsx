@@ -1,3 +1,7 @@
+/**
+ * Halaman Detail Produk (/produk/[id]).
+ * Memvalidasi UUID produk dan mengambil detail produk dari tabel products untuk ProductDetailClient.
+ */
 import React from "react";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";

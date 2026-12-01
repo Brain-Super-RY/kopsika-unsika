@@ -1,3 +1,7 @@
+/**
+ * Halaman Dashboard Admin (/admin).
+ * Menampilkan ringkasan omzet, tren 7 hari terakhir (zona WIB), produk stok menipis, serta pesanan terbaru langsung dari Supabase.
+ */
 import React from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";

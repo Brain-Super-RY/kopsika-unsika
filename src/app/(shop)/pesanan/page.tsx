@@ -1,3 +1,7 @@
+/**
+ * Halaman Status & Riwayat Pesanan (/pesanan).
+ * Mengambil daftar pesanan milik pengguna yang sedang login (atau semua pesanan untuk kasir/admin) untuk OrderStatusView.
+ */
 import React from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";

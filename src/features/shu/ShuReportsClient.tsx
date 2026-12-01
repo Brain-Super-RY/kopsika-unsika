@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Panel Admin SHU & Laporan (`/admin/shu`) untuk menghitung serta membagikan
+ * estimasi SHU proporsional tahunan dan mengekspor rekap penjualan CSV/PDF.
+ */
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";

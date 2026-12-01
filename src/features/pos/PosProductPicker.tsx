@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Panel pencarian cepat produk berdasarkan nama atau SKU (termasuk dukungan pemindai barcode) untuk Kasir POS.
+ */
 import React from "react";
 import type { Product } from "@/lib/constants";
 import { formatRupiah } from "@/lib/utils";

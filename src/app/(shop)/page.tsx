@@ -1,3 +1,7 @@
+/**
+ * Halaman Beranda Toko Daring (/).
+ * Mengambil produk aktif dari tabel products secara SSR (orce-dynamic) dan menampilkannya pada mode beranda CatalogView.
+ */
 import React from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { Product } from "@/lib/constants";

@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * Panel Admin Anggota & Poin (`/admin/anggota`) untuk mencari/memfilter akun,
+ * menyetujui/menolak pengajuan aktivasi `pelanggan` -> `anggota`, menyesuaikan
+ * poin loyalitas, dan mengaktifkan/menonaktifkan akun.
+ */
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";

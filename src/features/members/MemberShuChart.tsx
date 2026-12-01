@@ -1,3 +1,6 @@
+/**
+ * Komponen visualisasi grafik riwayat estimasi SHU per tahun buku pada Portal Anggota.
+ */
 import React from "react";
 import {
   formatCompactRupiah,

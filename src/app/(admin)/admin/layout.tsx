@@ -1,3 +1,6 @@
+/**
+ * Layout khusus rute /admin/*. Memvalidasi sesi dan role dmin aktif di server sebelum merender AdminShell beserta sidebar.
+ */
 import React from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";

@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Bagian filter rentang tanggal dan tombol unduh rekap laporan penjualan dalam format CSV atau PDF.
+ */
 import React from "react";
 import { formatRupiah } from "@/lib/utils";
 

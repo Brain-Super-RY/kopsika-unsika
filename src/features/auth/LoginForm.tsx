@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Form masuk pengguna dengan validasi email/password via Supabase Auth dan redirect aman ke halaman tujuan.
+ */
 import React, { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { isDemoLoginEnabled } from "@/lib/constants";

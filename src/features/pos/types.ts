@@ -1,3 +1,6 @@
+/**
+ * Definisi interface TypeScript khusus modul POS (PosCartLine, MemberCandidate, PosOrderRecord, QueuedPosOrder).
+ */
 import type { OrderStatus, Product } from "@/lib/constants";
 
 export interface PosLineItem {

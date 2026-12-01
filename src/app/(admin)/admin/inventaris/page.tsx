@@ -1,3 +1,7 @@
+/**
+ * Halaman Admin Inventaris (/admin/inventaris).
+ * Mengambil katalog produk dan 40 log perubahan stok terbaru (inventory_logs) secara SSR untuk diteruskan ke InventoryClient.
+ */
 import React from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { Product } from "@/lib/constants";

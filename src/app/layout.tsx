@@ -1,3 +1,6 @@
+/**
+ * Root layout Next.js yang memuat font Plus Jakarta Sans & JetBrains Mono, metadata PWA, CartProvider, serta PwaRegistrar.
+ */
 import type { Metadata, Viewport } from "next";
 import { Fira_Code, Plus_Jakarta_Sans, Radio_Canada_Big } from "next/font/google";
 import { PwaRegistrar } from "@/components/layout/PwaRegistrar";

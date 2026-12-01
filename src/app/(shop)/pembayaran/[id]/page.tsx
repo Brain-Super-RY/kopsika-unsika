@@ -1,3 +1,7 @@
+/**
+ * Halaman Pembayaran Pesanan (/pembayaran/[id]).
+ * Memvalidasi kepemilikan order lalu memuat detail transaksi & data QRIS/Invoice Xendit untuk PaymentClient.
+ */
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";

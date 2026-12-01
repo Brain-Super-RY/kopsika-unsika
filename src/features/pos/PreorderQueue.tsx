@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Panel antrean pesanan toko daring & pre-order di halaman Kasir dengan filter status dan tombol update progres pesanan.
+ */
 import React, { useMemo, useState } from "react";
 import { ORDER_STATUS_META, type OrderStatus } from "@/lib/constants";
 import { formatRupiah, formatShortDate } from "@/lib/utils";

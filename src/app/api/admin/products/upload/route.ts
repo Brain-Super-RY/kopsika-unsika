@@ -1,3 +1,8 @@
+/**
+ * POST /api/admin/products/upload
+ * Mengunggah foto produk ke Supabase Storage (`product-images`) oleh admin,
+ * dengan validasi magic bytes gambar (JPEG/PNG/WebP) dan batas ukuran 2 MB.
+ */
 import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";

@@ -1,3 +1,8 @@
+/**
+ * POST /api/orders/[id]/cancel
+ * Pembatalan pesanan mandiri oleh pembeli selama status masih `menunggu_pembayaran`
+ * atau `dibayar`; mengembalikan stok dan mencatat log via RPC `cancel_own_order`.
+ */
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isConflictMessage, isValidUuid } from "@/lib/server-validation";

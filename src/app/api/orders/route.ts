@@ -1,3 +1,9 @@
+/**
+ * POST /api/orders
+ * Membuat pesanan toko daring secara atomik via RPC `create_online_order`
+ * (mengunci stok `FOR UPDATE` dan menghitung harga resmi di DB), lalu
+ * membuat transaksi QRIS / Invoice pada Xendit (mode Sandbox jika aktif).
+ */
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {

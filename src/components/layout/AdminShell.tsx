@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Shell layout desktop/mobile khusus Admin (/admin/*) berisi sidebar navigasi, info akun pengurus, dan tombol keluar.
+ */
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";

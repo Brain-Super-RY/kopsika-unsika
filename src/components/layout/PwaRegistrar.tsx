@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Komponen client untuk mendaftarkan Service Worker (/sw.js) agar aplikasi mendukung instalasi PWA.
+ */
 import { useEffect } from "react";
 
 export function PwaRegistrar() {

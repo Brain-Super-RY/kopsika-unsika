@@ -1,3 +1,6 @@
+/**
+ * Skeleton loading state global saat transisi antar halaman utama.
+ */
 import React from "react";
 
 export default function MobileLoading() {

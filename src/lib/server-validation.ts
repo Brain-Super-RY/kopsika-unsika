@@ -1,6 +1,12 @@
+/**
+ * Validator payload sisi server & pemformat pesan galat checkout.
+ * Semua route API memakai modul ini agar batas input (UUID, qty 1-99,
+ * nama/NIM/HP, dan pesan stok bentrok) konsisten sebelum menyentuh DB.
+ */
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** Memeriksa apakah nilai berupa UUID v1-v5 yang valid. */
 export function isValidUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_REGEX.test(value.trim());
 }

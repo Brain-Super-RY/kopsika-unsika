@@ -1,3 +1,8 @@
+/**
+ * PATCH /api/admin/membership-requests/[id]
+ * Menyetujui atau menolak pengajuan aktivasi anggota oleh admin aktif melalui
+ * RPC `review_membership_request` (otomatis upgrade role `pelanggan` ke `anggota`).
+ */
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isConflictMessage, isValidUuid } from "@/lib/server-validation";

@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Tabel keranjang transaksi di layar Kasir POS untuk mengubah jumlah item, melihat subtotal, dan menghapus baris barang.
+ */
 import React from "react";
 import { formatRupiah } from "@/lib/utils";
 import type { PosLineItem } from "./types";

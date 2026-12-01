@@ -1,3 +1,8 @@
+/**
+ * PATCH /api/pos/orders/[id]/status
+ * Mengubah status pesanan (`dibayar`, `diproses`, `siap_diambil`, `selesai`,
+ * `dibatalkan`) oleh kasir/admin aktif via RPC `update_order_status`.
+ */
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isConflictMessage, isValidUuid } from "@/lib/server-validation";

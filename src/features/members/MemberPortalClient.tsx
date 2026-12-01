@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * Portal Akun (`/akun`).
+ * Role `pelanggan` melihat Riwayat Pesanan, Pengaturan Profil, dan form Aktivasi
+ * Anggota; role `anggota` ke atas mendapat tambahan kartu Poin dan estimasi SHU.
+ */
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

@@ -1,3 +1,6 @@
+/**
+ * Komponen stepper timeline progres pesanan (Menunggu Pembayaran -> Dibayar -> Diproses -> Siap Diambil -> Selesai).
+ */
 import React from "react";
 import {
   ORDER_STEP_RANK,

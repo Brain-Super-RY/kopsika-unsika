@@ -1,3 +1,6 @@
+/**
+ * Suite unit test terotomatisasi (Node Test Runner) untuk memverifikasi logika bisnis Kopsika, PDF/CSV generator, dan validator server.
+ */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {

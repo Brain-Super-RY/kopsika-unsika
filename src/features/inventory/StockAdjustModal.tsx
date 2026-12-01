@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Modal penyesuaian stok cepat (estock / djustment) dengan pengiriman expected_stock untuk optimistic locking.
+ */
 import React from "react";
 import type { Product } from "@/lib/constants";
 

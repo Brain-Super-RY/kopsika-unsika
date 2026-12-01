@@ -1,3 +1,7 @@
+/**
+ * Halaman Keranjang & Checkout (/keranjang).
+ * Mewajibkan user login, lalu mengambil data produk terbaru dari Supabase untuk menyinkronkan harga dan stok sebelum checkout.
+ */
 import React from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";

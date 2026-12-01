@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Modal tambah/ubah produk di panel admin, termasuk unggah foto ke Supabase Storage dan pengaturan pre-order.
+ */
 import React from "react";
 import type { ProductCategory } from "@/lib/constants";
 

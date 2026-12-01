@@ -1,3 +1,8 @@
+/**
+ * GET /api/admin/reports/export?from=...&to=...&format=csv|pdf
+ * Mengekspor rekap penjualan periode tertentu ke CSV (UTF-8 BOM aman injeksi
+ * formula) atau PDF multi-halaman khusus admin aktif.
+ */
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { generateSalesCsv, ORDER_STATUS_META, type OrderStatus } from "@/lib/kopsika";

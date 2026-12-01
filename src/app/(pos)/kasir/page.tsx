@@ -1,3 +1,7 @@
+/**
+ * Halaman Kasir POS (/kasir).
+ * Memverifikasi role kasir/dmin aktif lalu memuat katalog produk dan antrean pesanan online/pre-order untuk PosClient.
+ */
 import React from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";

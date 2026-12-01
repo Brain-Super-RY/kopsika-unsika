@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Shell layout utama pembeli (toko daring & portal akun) dengan bottom navigation bar mobile dan tombol keranjang.
+ */
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";

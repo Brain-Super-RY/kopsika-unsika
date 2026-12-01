@@ -1,3 +1,7 @@
+/**
+ * Utilitas antrean transaksi POS offline di `localStorage` dengan deduplikasi
+ * berbasis `idempotency_key` serta kalkulator kembalian tunai.
+ */
 import type { QueuedPosOrder } from "./types.ts";
 
 export const POS_QUEUE_KEY = "kopsika_pos_offline_queue_v1";

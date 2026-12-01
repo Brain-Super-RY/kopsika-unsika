@@ -1,3 +1,8 @@
+/**
+ * GET /api/pos/members?q=...
+ * Mencari anggota aktif berdasarkan NIM atau nomor anggota (`ANG-UNSIKA-...`)
+ * untuk identifikasi pembeli di modul Kasir POS.
+ */
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 

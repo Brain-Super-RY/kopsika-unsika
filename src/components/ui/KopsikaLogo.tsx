@@ -1,3 +1,6 @@
+/**
+ * Komponen logo vektor SVG resmi Kopsika UNSIKA dengan tema warna Warm Gold.
+ */
 import React from "react";
 
 export function KopsikaLogo({

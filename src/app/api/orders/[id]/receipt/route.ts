@@ -1,3 +1,8 @@
+/**
+ * GET /api/orders/[id]/receipt
+ * Menghasilkan dan mengunduh struk bukti pesanan PDF A4 (`application/pdf`).
+ * Hanya dapat diakses pemilik pesanan, kasir, atau admin.
+ */
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { ORDER_STATUS_META, type OrderStatus } from "@/lib/constants";

@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Kartu produk katalog yang menampilkan foto, badge stok/pre-order, harga Rupiah, dan tombol cepat tambah ke keranjang.
+ */
 import React from "react";
 import Link from "next/link";
 import type { Product } from "@/lib/constants";

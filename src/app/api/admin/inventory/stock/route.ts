@@ -1,3 +1,8 @@
+/**
+ * POST /api/admin/inventory/stock
+ * Menyesuaikan stok produk (`restock` / `adjustment`) oleh admin dengan
+ * optimistic locking (`expected_stock` -> HTTP 409 jika stok sudah berubah).
+ */
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { isConflictMessage, isValidUuid } from "@/lib/server-validation";

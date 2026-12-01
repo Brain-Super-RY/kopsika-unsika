@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * React Context keranjang belanja yang terikat per user ID (`kopsika_cart_v2_<userId>`).
+ * Otomatis membersihkan state keranjang saat logout/ganti akun dan menyinkronkan
+ * item dengan stok serta harga terbaru dari database.
+ */
 import React, {
   createContext,
   useCallback,

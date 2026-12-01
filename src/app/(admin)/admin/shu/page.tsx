@@ -1,3 +1,7 @@
+/**
+ * Halaman Admin SHU & Laporan (/admin/shu).
+ * Mengambil periode SHU aktif, distribusi SHU anggota, dan ringkasan order dalam rentang tanggal default WIB untuk ShuReportsClient.
+ */
 import React from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentWibYear, getDefaultReportDateRange } from "@/lib/utils";

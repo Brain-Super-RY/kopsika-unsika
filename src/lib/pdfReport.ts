@@ -1,3 +1,8 @@
+/**
+ * Generator PDF 1.4 murni (tanpa library eksternal) untuk:
+ * 1) Rekap laporan penjualan multi-halaman admin (`/api/admin/reports/export`).
+ * 2) Struk bukti pesanan A4 satu halaman (`/api/orders/[id]/receipt`).
+ */
 import type { SalesCsvRow } from "./constants.ts";
 import { formatRupiah } from "./utils.ts";
 

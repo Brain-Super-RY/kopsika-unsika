@@ -1,5 +1,10 @@
 "use client";
 
+/**
+ * Halaman Pembayaran (`/pembayaran/[id]`) yang menampilkan QRIS Xendit Sandbox
+ * atau tautan invoice, hitung mundur kedaluwarsa, pemantauan status realtime,
+ * serta tombol simulasi konfirmasi untuk pengujian akademik.
+ */
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Panel antrean transaksi POS yang tersimpan lokal saat koneksi terputus dan tombol sinkronisasi ulang ke server.
+ */
 import React from "react";
 import { formatRupiah, formatShortDate, formatTimeWib } from "@/lib/utils";
 import type { QueuedPosOrder } from "./types";

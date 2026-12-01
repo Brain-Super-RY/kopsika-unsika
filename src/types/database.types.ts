@@ -1,3 +1,6 @@
+/**
+ * Tipe TypeScript skema database Supabase PostgreSQL (profiles, products, orders, order_items, payments, inventory_logs, point_ledger, shu_periods, shu_distributions, membership_requests).
+ */
 export type Json =
   | string
   | number

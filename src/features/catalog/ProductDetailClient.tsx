@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Tampilan detail produk beserta pemilih varian ukuran (khusus jaket almamater), pengatur jumlah, dan sinkronisasi stok realtime.
+ */
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";

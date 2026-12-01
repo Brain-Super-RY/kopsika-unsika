@@ -1,3 +1,6 @@
+/**
+ * Komponen grafik batang SVG tren pendapatan 7 hari terakhir (online vs POS) di Dashboard Admin.
+ */
 import React from "react";
 import { formatCompactRupiah, formatRupiah } from "@/lib/utils";
 

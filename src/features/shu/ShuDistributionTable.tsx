@@ -1,3 +1,6 @@
+/**
+ * Tabel rincian pembagian estimasi SHU proporsional per anggota (total transaksi, porsi %, nominal SHU).
+ */
 import React from "react";
 import { formatRupiah } from "@/lib/utils";
 

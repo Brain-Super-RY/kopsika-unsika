@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Tampilan daftar dan pelacakan status pesanan pembeli, dilengkapi pembatalan mandiri dan tautan unduh struk PDF A4.
+ */
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";

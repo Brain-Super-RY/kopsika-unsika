@@ -1,3 +1,7 @@
+/**
+ * Halaman Admin Anggota & Poin (/admin/anggota).
+ * Mengambil daftar profil anggota dan pengajuan aktivasi keanggotaan (membership_requests) dari Supabase secara SSR untuk dikelola di MembersClient.
+ */
 import React from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { MembershipRequest, Profile } from "@/lib/constants";

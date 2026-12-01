@@ -1,3 +1,6 @@
+/**
+ * Komponen badge status reusable (menunggu pembayaran, dibayar, diproses, siap diambil, selesai, dibatalkan, stok menipis).
+ */
 import React from "react";
 
 export type BadgeTone = "success" | "warning" | "error" | "gold" | "neutral";

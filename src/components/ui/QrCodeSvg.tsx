@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Komponen perender QR Code SVG (menggunakan qrcode) untuk pembayaran QRIS serta tombol unduh QR sebagai PNG.
+ */
 import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
 

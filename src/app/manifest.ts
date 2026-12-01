@@ -1,3 +1,6 @@
+/**
+ * Konfigurasi Web App Manifest PWA (/manifest.webmanifest) agar Kopsika Platform dapat dipasang di perangkat mobile dan desktop.
+ */
 import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {

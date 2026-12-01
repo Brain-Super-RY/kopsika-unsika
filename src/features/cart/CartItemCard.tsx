@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Kartu item individual di halaman keranjang untuk mengatur kuantitas (+/-), melihat label pre-order/stok, atau menghapus item.
+ */
 import React from "react";
 import { formatRupiah } from "@/lib/utils";
 import { StatusBadge } from "@/components/ui/StatusBadge";

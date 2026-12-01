@@ -1,5 +1,8 @@
 "use client";
 
+/**
+ * Shell layout khusus Kasir POS (/kasir) dengan navigasi tab Kasir/Pre-Order, pintasan keyboard, dan indikator status online/suara.
+ */
 import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
